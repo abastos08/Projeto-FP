@@ -397,6 +397,8 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 | Como passa o tempo | Opção A: duração calculada (área × tipo × fração) | É simples e realista, dá durações coerentes nos relatórios e cumpre a valorização "Simulação de Consumo". |
 | IDs | Automáticos (`INTEGER PRIMARY KEY`), mostrados como `R001` / `T001` | A BD garante que são únicos, e o formato é legível para o utilizador. |
 | Divisões | Tabela `divisoes` com dados iniciais. Extra: ecrã para adicionar | Os tamanhos são precisos para os cálculos, e numa tabela é possível adicionar mais e fazer `JOIN`. |
+| Remover robots e tarefas | Só se **não tiverem histórico** (sessões ou alertas). Caso contrário, mostra-se uma mensagem a explicar | As chaves estrangeiras impedem apagar registos referenciados, e apagar o histórico mudaria os relatórios passados. *(Trabalho futuro: soft delete com uma coluna `ativo`.)* |
+| Tipos das colunas | `INTEGER` (ids), `REAL` (bateria, depósito, progresso, área), `TEXT` (nomes, estados, datas ISO) | Ver `bd/ligacao.py`. As regras que nunca podem falhar ficam na BD (`NOT NULL`, `CHECK`, `FOREIGN KEY`), e as listas de valores válidos ficam no `config.py`. |
 | Bateria crítica | 20% | Dá margem para o robot regressar à base. Com estes valores, as tarefas grandes geram interrupções na demo. |
 | Consumos | Por m² e por tipo de limpeza (tabela abaixo) | A Lavagem gasta mais bateria e enche menos o depósito do que a Aspiração. |
 | "Área que precisa de atenção" | Sem limpeza concluída há mais de `DIAS_SEM_LIMPEZA` (3) dias, ou nunca limpa | É um critério objetivo e fácil de calcular (data da última tarefa concluída por divisão). |
