@@ -121,9 +121,9 @@ Para os relatórios terem conteúdo, o programa gera no arranque **dados de exem
 
 | Tabela      | Colunas (o tipo exato é decidido na Fase 0)                                                                                     |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `robots`    | id, modelo, estado, bateria, deposito, localizacao                                                                              |
+| `robots`    | id, modelo, estado, bateria, deposito, localizacao, ativo                                                                       |
 | `divisoes`  | id, nome, area_m2                                                                                                               |
-| `tarefas`   | id, tipo, id_divisao (FK), estado, **progresso**, id_robot (FK, o robot atual; vazio quando Pendente), data_criacao, data_inicio, data_fim |
+| `tarefas`   | id, tipo, id_divisao (FK), estado, **progresso**, id_robot (FK, o robot atual; vazio quando Pendente), data_criacao, data_inicio, data_fim, ativo |
 | `sessoes`   | id, id_tarefa (FK), id_robot (FK), inicio, fim, percentagem_feita                                                               |
 | `alertas`   | id, id_robot (FK), tipo, data_hora, descricao                                                                                   |
 
@@ -397,7 +397,7 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 | Como passa o tempo | Opção A: duração calculada (área × tipo × fração) | É simples e realista, dá durações coerentes nos relatórios e cumpre a valorização "Simulação de Consumo". |
 | IDs | Automáticos (`INTEGER PRIMARY KEY`), mostrados como `R001` / `T001` | A BD garante que são únicos, e o formato é legível para o utilizador. |
 | Divisões | Tabela `divisoes` com dados iniciais. Extra: ecrã para adicionar | Os tamanhos são precisos para os cálculos, e numa tabela é possível adicionar mais e fazer `JOIN`. |
-| Remover robots e tarefas | Só se **não tiverem histórico** (sessões ou alertas). Caso contrário, mostra-se uma mensagem a explicar | As chaves estrangeiras impedem apagar registos referenciados, e apagar o histórico mudaria os relatórios passados. *(Trabalho futuro: soft delete com uma coluna `ativo`.)* |
+| Remover robots e tarefas | **Soft delete:** coluna `ativo`, e "remover" é marcar `ativo = 0`. Não se pode remover um robot `A Limpar` nem uma tarefa `Em Execução` | As chaves estrangeiras impedem apagar registos com histórico, e apagar o histórico mudaria os relatórios passados. Assim, o robot desaparece das listas e os relatórios continuam corretos. |
 | Tipos das colunas | `INTEGER` (ids), `REAL` (bateria, depósito, progresso, área), `TEXT` (nomes, estados, datas ISO) | Ver `bd/ligacao.py`. As regras que nunca podem falhar ficam na BD (`NOT NULL`, `CHECK`, `FOREIGN KEY`), e as listas de valores válidos ficam no `config.py`. |
 | Bateria crítica | 20% | Dá margem para o robot regressar à base. Com estes valores, as tarefas grandes geram interrupções na demo. |
 | Consumos | Por m² e por tipo de limpeza (tabela abaixo) | A Lavagem gasta mais bateria e enche menos o depósito do que a Aspiração. |

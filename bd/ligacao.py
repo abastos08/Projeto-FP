@@ -30,6 +30,10 @@ def criar_tabelas(ligacao):
     """
     Cria as 5 tabelas do sistema, se ainda não existirem.
 
+    Robots e tarefas nunca são apagados: "remover" marca ativo = 0
+    (soft delete). Assim, o histórico (sessões e alertas) continua
+    válido para os relatórios.
+
     Os valores de texto (modelos, estados, tipos) são validados na camada
     'logica', com as listas do config.py. Aqui só garantimos as regras que
     nunca podem ser quebradas: campos obrigatórios, intervalos de 0 a 100
@@ -49,7 +53,8 @@ def criar_tabelas(ligacao):
             estado       TEXT NOT NULL DEFAULT 'Estacionado',
             bateria      REAL NOT NULL DEFAULT 100 CHECK (bateria  BETWEEN 0 AND 100),
             deposito     REAL NOT NULL DEFAULT 0   CHECK (deposito BETWEEN 0 AND 100),
-            localizacao  TEXT NOT NULL DEFAULT 'Base'
+            localizacao  TEXT NOT NULL DEFAULT 'Base',
+            ativo        INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1))  -- 0 = removido
         );
 
         CREATE TABLE IF NOT EXISTS tarefas (
@@ -61,7 +66,8 @@ def criar_tabelas(ligacao):
             id_robot      INTEGER REFERENCES robots(id),   -- robot atual (NULL se Pendente)
             data_criacao  TEXT    NOT NULL,
             data_inicio   TEXT,                            -- início da 1.ª sessão
-            data_fim      TEXT                             -- preenchida quando Concluída
+            data_fim      TEXT,                            -- preenchida quando Concluída
+            ativo         INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1))  -- 0 = removida
         );
 
         -- Cada "bocado" de trabalho de um robot numa tarefa
