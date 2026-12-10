@@ -1,0 +1,10 @@
+# Base de dados gerada automaticamente
+*.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# macOS
+.DS_Store
