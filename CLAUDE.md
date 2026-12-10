@@ -38,6 +38,8 @@
 
 O enunciado original está em `ENUNCIADO_TRABALHO_GRUPO_ISLA_2026_2027_ALETERADO.pdf`, que é a fonte da verdade em caso de dúvida.
 
+O **plano de desenvolvimento** (fases, máquinas de estados e decisões da dupla) está em [`PLANO.md`](PLANO.md). Consulta-o para saber em que fase estamos e quais as decisões já tomadas (Parte 5). Respeita essas decisões.
+
 ### Entidades
 
 **Robot de Limpeza**
@@ -129,7 +131,7 @@ Interface (tkinter)  →  Lógica (regras e validações)  →  Base de dados (s
   - Cada função tem uma **docstring curta** a explicar o que faz, os parâmetros e o que devolve.
   - Comentários explicam o **porquê**, não repetem o óbvio.
 - Nomes de variáveis e funções em **português, snake_case**, sem acentos (`bateria`, `deposito`, `lista_tarefas`).
-- Constantes em MAIÚSCULAS no topo (ex.: `BATERIA_CRITICA = 15`, `DIVISOES = [...]`).
+- Constantes em MAIÚSCULAS no topo (ex.: `BATERIA_CRITICA = 20`, `CUSTOS_POR_M2 = {...}`).
 - Preferir estruturas que aprendemos: **listas, dicionários, ciclos, condições, funções**. Classes (POO) só se já tiverem sido dadas nas aulas: perguntar-me antes.
 - Não usar variáveis globais modificadas dentro de funções sem necessidade; passar dados por parâmetros.
 - Na GUI pode fazer sentido usar classes (ex.: uma janela = uma classe). Se ainda não demos POO nas aulas, o Claude explica o mínimo necessário **antes** de o usarmos, ou fazemos a GUI só com funções.
@@ -159,7 +161,7 @@ Projeto-FP/
 └── CLAUDE.md
 ```
 
-Tabelas prováveis: `robots`, `tarefas` e `alertas` (registo de eventos com data/hora, necessário para o mapa de alertas por intervalo de datas). O desenho final das tabelas é **decidido por nós**, e o Claude só revê.
+Tabelas (decididas, ver `PLANO.md`): `robots`, `divisoes`, `tarefas`, `sessoes` (cada bocado de trabalho de um robot numa tarefa) e `alertas`. O desenho das tabelas é **nosso**, e o Claude só revê.
 
 ### Como correr
 
