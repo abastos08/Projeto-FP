@@ -123,6 +123,10 @@ Interface (tkinter)  →  Lógica (regras e validações)  →  Base de dados (s
 ## Regras técnicas do código
 
 - **Python 3**, apenas **biblioteca padrão** (`tkinter`, `sqlite3`, `datetime`…). Sem `pip install` no obrigatório.
+- **Transações:** as funções da `bd/` **recebem a `ligacao`** como 1.º parâmetro e **não** fazem `commit()` nem `close()`. Quem as chama (a `logica/`) abre a ligação, chama as funções que precisar e, no fim, faz `commit()`. Se houver erro, faz `rollback()`, e fecha sempre num `finally`. Assim, uma operação que mexe em várias tabelas (ex.: o algoritmo `trabalhar`) grava **tudo ou nada**.
+- **Não guardar objetos "velhos":** depois de cada ação, voltar a ler da BD.
+- **Floats:** quando a tarefa é concluída, pôr `progresso = 100` explicitamente, em vez de confiar na soma (que pode dar 99.9999…).
+- **Erros nunca escondidos:** nada de `except: pass`. Ou se tratam (mensagem ao utilizador), ou voltam a ser lançados.
 - **SQL sempre com parâmetros `?`**, nunca a juntar strings: `cursor.execute("SELECT * FROM robots WHERE id = ?", (id_robot,))`. Isto evita SQL injection e erros com aspas.
 - Criar as tabelas com `CREATE TABLE IF NOT EXISTS` no arranque, com uma função que também insere **dados de exemplo** para a demo.
 - Erros mostrados ao utilizador com `messagebox` e não no terminal. O programa nunca deve "rebentar" por causa de um input errado.
@@ -132,9 +136,14 @@ Interface (tkinter)  →  Lógica (regras e validações)  →  Base de dados (s
   - Comentários explicam o **porquê**, não repetem o óbvio.
 - Nomes de variáveis e funções em **português, snake_case**, sem acentos (`bateria`, `deposito`, `lista_tarefas`).
 - Constantes em MAIÚSCULAS no topo (ex.: `BATERIA_CRITICA = 20`, `CUSTOS_POR_M2 = {...}`).
-- Preferir estruturas que aprendemos: **listas, dicionários, ciclos, condições, funções**. Classes (POO) só se já tiverem sido dadas nas aulas: perguntar-me antes.
+- **Abordagem mista: classes onde trazem vantagem, funções no resto** (decisão da dupla; a professora deixou ao nosso critério):
+  - `modelos/`: classes `Robot` e `Tarefa`, com os dados e as regras que só dependem do próprio objeto (ex.: `robot.pode_fazer(tipo)`, `tarefa.mudar_estado(novo)`).
+  - `bd/`: funções que convertem linhas da BD em objetos e vice-versa. É o único sítio com SQL.
+  - `logica/`: funções que coordenam várias entidades (ex.: `trabalhar(robot, tarefa)`, relatórios).
+  - `gui/`: uma classe por ecrã.
+  - Padrão **carregar → alterar → gravar**: obter o objeto da BD, alterá-lo com os métodos dele e gravá-lo logo a seguir.
+  - Classes simples (`__init__`, atributos, métodos). Sem herança nem conceitos avançados, a não ser que tragam uma vantagem clara e os dois os saibam explicar.
 - Não usar variáveis globais modificadas dentro de funções sem necessidade; passar dados por parâmetros.
-- Na GUI pode fazer sentido usar classes (ex.: uma janela = uma classe). Se ainda não demos POO nas aulas, o Claude explica o mínimo necessário **antes** de o usarmos, ou fazemos a GUI só com funções.
 
 ### Estrutura sugerida (a decidir em dupla, pode mudar)
 
@@ -142,6 +151,9 @@ Interface (tkinter)  →  Lógica (regras e validações)  →  Base de dados (s
 Projeto-FP/
 ├── main.py              # ponto de entrada: inicializa a BD e abre a janela principal
 ├── config.py            # constantes: divisões, modelos, estados, limites de bateria/depósito
+├── modelos/
+│   ├── robot.py         # class Robot: dados + regras do próprio robot
+│   └── tarefa.py        # class Tarefa: dados + regras da própria tarefa
 ├── bd/
 │   ├── ligacao.py       # abrir ligação, criar tabelas, dados de exemplo
 │   ├── robots_bd.py     # SQL dos robots (inserir, apagar, listar, atualizar)
@@ -200,6 +212,7 @@ Regras:
 - Commits **pequenos e frequentes**, com mensagens em português que expliquem o quê (ex.: `adiciona validação de modelo vs tipo de limpeza`).
 - **Ambos** temos de perceber **todo** o código, não só a parte que cada um escreveu (a nota é individual).
 - O Claude não faz `commit`/`push` sem eu pedir.
+- **Commits sem referências ao Claude:** nada de linhas `Co-Authored-By: Claude…` nem menções a IA nas mensagens de commit ou nos PRs.
 
 ## Integridade académica ⚠️
 

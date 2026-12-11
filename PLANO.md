@@ -247,13 +247,14 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 
 **O que fazer:**
 
-1. `config.py`: todas as constantes (modelos, tipos, estados, compatibilidades, custos por m², limiares).
-2. `bd/ligacao.py`: abrir a ligação, criar as 5 tabelas (`CREATE TABLE IF NOT EXISTS`) e inserir as divisões iniciais.
-3. `bd/robots_bd.py` e `bd/tarefas_bd.py`: inserir, listar, obter por id, atualizar, apagar.
-4. `logica/robots.py` e `logica/tarefas.py`: adicionar e remover **com validações simples** (modelo válido, divisão válida, não remover um robot que está a limpar…).
-5. Um `testes.py` com `assert` que experimenta tudo isto **sem janelas**.
+1. ✅ `config.py`: todas as constantes (modelos, tipos, estados, compatibilidades, custos por m², limiares).
+2. ✅ `bd/ligacao.py`: abrir a ligação, criar as 5 tabelas (`CREATE TABLE IF NOT EXISTS`) e inserir as divisões iniciais.
+3. `modelos/robot.py` (Anderson) e `modelos/tarefa.py` (Ivo): as classes, com os atributos das tabelas e métodos simples (ex.: `id_formatado()`, `pode_fazer(tipo)`, `bateria_utilizavel()`, `falta()`).
+4. `bd/robots_bd.py` e `bd/tarefas_bd.py`: inserir, listar, obter por id, atualizar e remover (soft delete). Devolvem e recebem **objetos**. Todas recebem a `ligacao` como 1.º parâmetro e **não** fazem `commit`/`close`: a transação é controlada pela `logica/` (ver CLAUDE.md).
+5. `logica/robots.py` e `logica/tarefas.py`: adicionar e remover **com validações simples** (modelo válido, divisão válida, não remover um robot que está a limpar…).
+6. Um `testes.py` com `assert` que experimenta tudo isto **sem janelas**.
 
-**Aprendem:** módulos e `import`, funções com parâmetros e retorno, SQL com parâmetros `?`, chaves estrangeiras, tratamento de erros.
+**Aprendem:** classes e objetos aplicados a um caso real, módulos e `import`, funções com parâmetros e retorno, SQL com parâmetros `?`, chaves estrangeiras, tratamento de erros.
 
 **Está feita quando:** `python3 testes.py` cria robots e tarefas, lista-os e apaga-os, e as entradas inválidas são rejeitadas com uma mensagem clara.
 
@@ -284,7 +285,7 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 
 **O que fazer:**
 
-1. `gui/janela_principal.py`: a janela com separadores (`ttk.Notebook`).
+1. `gui/janela_principal.py`: a janela com separadores (`ttk.Notebook`). Cada ecrã é uma classe (ex.: `EcraRobots`), e os widgets ficam em atributos (`self.tabela`…).
 2. **Ecrã de Robots:** tabela (`Treeview`) com o estado, a bateria e o depósito; formulário para adicionar; botões para remover, marcar avaria, reparar e carregar.
 3. **Ecrã de Tarefas:** tabela **ordenada por data/hora**, com o progresso visível (ex.: "Pendente (47,6%)"); formulário para criar (tipo e divisão em `Combobox`); botões para atribuir/iniciar, cancelar e remover.
 4. Todos os erros da lógica aparecem em `messagebox`.
@@ -337,8 +338,8 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 
 - **Não dividam por camadas** ("eu faço a GUI, tu fazes a BD"), porque cada um fica a perceber só metade.
 - **Dividam por funcionalidade, de cima a baixo:**
-  - **Anderson:** tudo sobre **robots** (BD + lógica + ecrã) + mapas de horas e alertas
-  - **Ivo:** tudo sobre **tarefas e divisões** (BD + lógica + ecrã) + mapas de áreas e eficiência
+  - **Anderson:** tudo sobre **robots** (classe `Robot` + BD + lógica + ecrã) + mapas de horas e alertas
+  - **Ivo:** tudo sobre **tarefas e divisões** (classe `Tarefa` + BD + lógica + ecrã) + mapas de áreas e eficiência
   - **Juntos:** o **algoritmo de trabalho** e o regresso automático (é onde robots e tarefas se tocam), o relatório e o pitch
 - **Cada um revê o código do outro** antes de juntar à `main`. Rever é a melhor forma de aprender a parte que não escreveram.
 - Juntem-se à `main` pelo menos **no fim de cada fase**.
@@ -388,7 +389,8 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 | Decisão | O que escolhemos | Porquê |
 | --- | --- | --- |
 | Interface e base de dados | tkinter + ttk e SQLite | Vêm com o Python (nada para instalar, e a entrega em `.zip` funciona em qualquer PC). O SQLite não precisa de servidor e ensina SQL. |
-| Arquitetura | 3 camadas: `gui/` → `logica/` → `bd/` | Cada parte fica pequena e explicável. A lógica testa-se sem janelas, e só a camada `bd/` escreve SQL. |
+| Arquitetura | 3 camadas: `gui/` → `logica/` → `bd/`, mais `modelos/` usado por todas | Cada parte fica pequena e explicável. A lógica testa-se sem janelas, e só a camada `bd/` escreve SQL. |
+| Classes ou funções | **Misto:** classes `Robot` e `Tarefa` (`modelos/`) e uma classe por ecrã na GUI; funções na `bd/` e na `logica/` | As regras de um só robot ou de uma só tarefa ficam junto dos dados (`robot.pode_fazer(...)`). O que coordena várias entidades (ex.: o algoritmo) fica em funções. Na GUI, as classes evitam variáveis globais. |
 | Transições da tarefa | Diagrama da Parte 1. `Em Execução → Pendente` (interrompida) e `→ Cancelada` permitidos. Estados finais: Concluída, Falhada, Cancelada | Impede saltos ilógicos (ex.: Pendente → Concluída) e permite retomar tarefas interrompidas. |
 | Transições do robot | Diagrama da Parte 1. Depois de reparado, `Com Avaria → Estacionado` | Depois da reparação, o robot fica pronto a receber tarefas. |
 | Bateria acaba / depósito enche a meio | A tarefa volta a `Pendente` com o progresso guardado, e este ou outro robot retoma-a | Com "Falhada", as áreas grandes (ex.: lavar o Open Space) nunca ficariam limpas. O enunciado fala em fazer "pelo menos uma parte". |
@@ -397,6 +399,7 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 | Como passa o tempo | Opção A: duração calculada (área × tipo × fração) | É simples e realista, dá durações coerentes nos relatórios e cumpre a valorização "Simulação de Consumo". |
 | IDs | Automáticos (`INTEGER PRIMARY KEY`), mostrados como `R001` / `T001` | A BD garante que são únicos, e o formato é legível para o utilizador. |
 | Divisões | Tabela `divisoes` com dados iniciais. Extra: ecrã para adicionar | Os tamanhos são precisos para os cálculos, e numa tabela é possível adicionar mais e fazer `JOIN`. |
+| Transações | As funções da `bd/` recebem a `ligacao`, e a `logica/` faz um só `commit()` (ou `rollback()` em caso de erro) | Uma operação que mexe em várias tabelas (sessão + alerta + robot + tarefa) grava tudo ou nada. Se o programa falhar a meio, a BD não fica inconsistente. |
 | Remover robots e tarefas | **Soft delete:** coluna `ativo`, e "remover" é marcar `ativo = 0`. Não se pode remover um robot `A Limpar` nem uma tarefa `Em Execução` | As chaves estrangeiras impedem apagar registos com histórico, e apagar o histórico mudaria os relatórios passados. Assim, o robot desaparece das listas e os relatórios continuam corretos. |
 | Tipos das colunas | `INTEGER` (ids), `REAL` (bateria, depósito, progresso, área), `TEXT` (nomes, estados, datas ISO) | Ver `bd/ligacao.py`. As regras que nunca podem falhar ficam na BD (`NOT NULL`, `CHECK`, `FOREIGN KEY`), e as listas de valores válidos ficam no `config.py`. |
 | Bateria crítica | 20% | Dá margem para o robot regressar à base. Com estes valores, as tarefas grandes geram interrupções na demo. |
