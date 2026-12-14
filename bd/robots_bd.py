@@ -75,3 +75,27 @@ def obter_robot(ligacao, id_robot):
     if linha is None:
         return None
     return _linha_para_robot(linha)
+
+
+def atualizar_robot(ligacao, robot):
+    """
+        Grava na BD o estado, a bateria, o depósito e a localização do robot.
+        Não altera o id, o modelo nem o ativo (o ativo só muda em remover_robot).
+        Devolve True se atualizou, False se o robot não existe ou foi removido.
+    """
+    cursor = ligacao.execute(
+        "UPDATE robots SET estado=?, bateria=?, deposito=?, localizacao=? " "WHERE id=? AND ativo = 1",(robot.estado, robot.bateria, robot.deposito, robot.localizacao, robot.id)
+    )
+    return cursor.rowcount == 1
+
+
+def remover_robot(ligacao, id_robot):
+    """
+    Remove um robot (soft delete: marca ativo = 0; os dados ficam na BD para o histórico).
+    Devolve True se removeu, False se o robot não existe ou já tinha sido removido.
+    """
+    cursor = ligacao.execute(
+        "UPDATE robots SET ativo = 0 WHERE id = ? AND ativo = 1",
+        (id_robot,), 
+    )
+    return cursor.rowcount == 1
