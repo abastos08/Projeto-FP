@@ -39,6 +39,15 @@ class Tarefa:
         """Devolve True se a tarefa está num estado final (já não pode mudar de estado)."""
         return self.estado in config.ESTADOS_FINAIS_TAREFA
 
+    def pode_ser_removida(self):
+        """
+        Devolve True se a tarefa pode ser removida (soft delete).
+        Só não pode se estiver Em Execução, porque há um robot a trabalhar nela.
+        As Pendentes e as terminadas podem ser removidas: o histórico (sessões)
+        continua guardado na BD para os relatórios.
+        """
+        return self.estado != "Em Execução"
+
 
 # Testes rápidos, sem BD: py -m modelos.tarefa
 if __name__ == "__main__":
@@ -63,5 +72,12 @@ if __name__ == "__main__":
     assert t.esta_terminada() is True
     t.estado = "Em Execução"
     assert t.esta_terminada() is False
+
+    # Só não se pode remover uma tarefa Em Execução (o estado atual de t)
+    assert t.pode_ser_removida() is False
+    t.estado = "Pendente"
+    assert t.pode_ser_removida() is True
+    t.estado = "Concluída"
+    assert t.pode_ser_removida() is True
 
     print("Todos os testes da Tarefa passaram ✅")
