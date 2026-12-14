@@ -45,6 +45,9 @@ TIPOS_LIMPEZA = ["Aspiração", "Lavagem"]
 
 ESTADOS_TAREFA = ["Pendente", "Em Execução", "Concluída", "Cancelada", "Falhada"]
 
+# Estados de onde uma tarefa já não sai (ver a máquina de estados no PLANO.md)
+ESTADOS_FINAIS_TAREFA = ["Concluída", "Cancelada", "Falhada"]
+
 # Que tipos de limpeza cada modelo consegue fazer
 COMPATIBILIDADE = {
     "Aspirador": ["Aspiração"],

@@ -344,6 +344,25 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 - **Cada um revê o código do outro** antes de juntar à `main`. Rever é a melhor forma de aprender a parte que não escreveram.
 - Juntem-se à `main` pelo menos **no fim de cada fase**.
 
+### Divisão concreta, fase a fase (14/12)
+
+Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está feito.
+
+| Fase | Anderson (robots) | Ivo (tarefas e divisões) | Juntos |
+| --- | --- | --- | --- |
+| **0** (treino) | Mini-exercícios SQLite + tkinter em `treino/` | Mini-exercícios SQLite + tkinter em `treino/` | — |
+| **1** (até 16/12) | ✅ `modelos/robot.py`<br>`bd/robots_bd.py`: ✅ inserir, listar, obter · falta atualizar e remover (soft delete)<br>`logica/robots.py`: adicionar e remover com validações (modelo válido, não remover um robot `A Limpar`) | `modelos/tarefa.py`: classe `Tarefa` (ex.: `id_formatado()` → `T001`, `falta()` → 0 a 1)<br>`bd/divisoes_bd.py`: listar e obter divisões<br>`bd/tarefas_bd.py`: inserir, listar (**ordenadas por data**), obter, atualizar, remover (soft delete)<br>`logica/tarefas.py`: criar (tipo válido, divisão existe) e remover (não remover uma tarefa `Em Execução`) | `testes.py` (cada um junta os testes da sua parte) |
+| **2** (17–21/12) | `TRANSICOES_ROBOT` no `config.py` + validação<br>`bd/alertas_bd.py`: inserir e listar alertas<br>Carregar/esvaziar na base; marcar avaria e reparar | `TRANSICOES_TAREFA` no `config.py` + validação<br>`bd/sessoes_bd.py`: inserir e listar sessões<br>Atribuir/iniciar uma tarefa (compatibilidade, robot disponível) e cancelar | **O algoritmo `trabalhar()`** e o regresso automático à base<br>Teste do exemplo do R001 (2 sessões) |
+| **3** (22–27/12) | `gui/ecra_robots.py`<br>`gui/janela_principal.py` (`ttk.Notebook`) | `gui/ecra_tarefas.py`<br>`main.py` | Ciclo de vida completo só com o rato |
+| **4** (28–30/12) | Mapa de **horas de trabalho** e mapa de **alertas**<br>Gerador de dados de exemplo com histórico | Mapa de **áreas** e mapa de **eficiência**<br>`gui/ecra_relatorios.py` | Extras, se sobrar tempo |
+| **5** (31/12–3/1) | — | — | Testes "partir o programa", relatório, pitch, simulação da defesa |
+
+**Onde as duas partes se tocam (combinem os nomes das funções antes de começar):**
+- A atribuição (Ivo) usa `robot.pode_fazer(tipo)` e `robot.esta_disponivel()` da classe `Robot` (Anderson). Estas duas já existem.
+- Marcar avaria (Anderson) tem de pôr a tarefa em curso como `Falhada`, usando a validação de transições da tarefa (Ivo).
+- O `trabalhar()` usa as duas classes, mais as sessões (Ivo) e os alertas (Anderson).
+- Os mapas de horas (Anderson) e de eficiência (Ivo) leem ambos a tabela `sessoes`.
+
 ---
 
 ## Parte 4: Checklist final (copiada do enunciado)

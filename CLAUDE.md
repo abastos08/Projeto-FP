@@ -183,11 +183,15 @@ python3 main.py
 
 Para testar só a lógica, sem GUI: `python3 -c "from logica import tarefas; ..."` ou um pequeno `testes.py` com `assert`.
 
+Para testar só a BD (cria `robots.db` e mostra as divisões), a partir da **raiz do projeto**: `python3 -m bd.ligacao`.
+
+**No Windows** usa-se `py` em vez de `python3` (ex.: `py main.py`, `py -m bd.ligacao`). O comando `python` pode abrir o atalho da Microsoft Store em vez do Python instalado.
+
 ---
 
 ## Plano de trabalho sugerido
 
-Hoje é 10/12/2026. **Entrega: 03/01/2027 até 23h59**, com a apresentação no dia seguinte.
+O trabalho começou a 10/12/2026. **Entrega: 03/01/2027 até 23h59**, com a apresentação no dia seguinte.
 
 1. **Semana 1 (10–16 dez): base de dados + lógica.**
    - Aprender o básico de SQL (`CREATE`, `INSERT`, `SELECT`, `UPDATE`, `DELETE`, `WHERE`, `ORDER BY`).
@@ -208,7 +212,10 @@ Regras:
 
 ## Trabalho em dupla e Git
 
-- Cada elemento trabalha no seu ramo (o meu é `anderson`) e junta-se ao `main` quando a funcionalidade estiver a funcionar.
+- Cada elemento trabalha no seu ramo e junta-se ao `main` quando a funcionalidade estiver a funcionar:
+  - **Ivo** → `branch-ivo`
+  - **Anderson** → `anderson`
+- Antes de mexer no código, o Claude confirma em que ramo está (`git status -sb`) e **nunca** faz commits diretamente no `main` nem no ramo do colega.
 - Commits **pequenos e frequentes**, com mensagens em português que expliquem o quê (ex.: `adiciona validação de modelo vs tipo de limpeza`).
 - **Ambos** temos de perceber **todo** o código, não só a parte que cada um escreveu (a nota é individual).
 - O Claude não faz `commit`/`push` sem eu pedir.
