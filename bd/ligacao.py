@@ -20,6 +20,9 @@ def obter_ligacao():
     - Usa sqlite3.Row para podermos aceder às colunas pelo nome:
       linha["bateria"] em vez de linha[4].
     """
+    # O caminho é lido do config sempre que se abre uma ligação (e não guardado
+    # uma vez no início). Assim, o testes.py pode mudar config.CAMINHO_BD para
+    # uma BD só de testes e nunca mexe no robots.db.
     ligacao = sqlite3.connect(config.CAMINHO_BD)
     ligacao.execute("PRAGMA foreign_keys = ON")
     ligacao.row_factory = sqlite3.Row
@@ -115,15 +118,4 @@ def inicializar_bd():
     criar_tabelas(ligacao)
     inserir_divisoes_iniciais(ligacao)
     ligacao.commit()
-    ligacao.close()
-
-
-# Teste rápido: python3 -m bd.ligacao (correr a partir da raiz do projeto)
-if __name__ == "__main__":
-    inicializar_bd()
-
-    ligacao = obter_ligacao()
-    print("Divisões na BD:")
-    for divisao in ligacao.execute("SELECT id, nome, area_m2 FROM divisoes"):
-        print(f"  {divisao['id']}. {divisao['nome']:<18} {divisao['area_m2']:>5} m²")
     ligacao.close()
