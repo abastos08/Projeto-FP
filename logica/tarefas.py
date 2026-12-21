@@ -62,3 +62,38 @@ def criar_tarefa(tipo, id_divisao):
 
     # Só chega aqui se não houve erro, por isso id_tarefa tem sempre valor.
     return id_tarefa
+
+def remover_tarefa(id_tarefa):
+    """
+    Remove uma tarefa (soft delete: fica com ativo = 0, mas os dados
+    continuam na BD para o histórico e os relatórios).
+
+    Parâmetros:
+        id_tarefa (int): o id da tarefa a remover
+
+    Lança:
+        ValueError: se a tarefa não existir, se já tiver sido removida
+                    ou se estiver 'Em Execução'
+    """
+    ligacao = obter_ligacao()
+    try:
+        # Ler e validar com a MESMA ligação que vai remover, para a
+        # validação ainda ser verdade no momento da remoção (tudo ou nada).
+        tarefa = tarefas_bd.obter_tarefa(ligacao, id_tarefa)
+        if tarefa is None:
+            raise ValueError(f"Não existe nenhuma tarefa com id {id_tarefa}")
+        elif not tarefa.ativo:
+            raise ValueError("Esta tarefa já foi removida.")
+        elif not tarefa.pode_ser_removida():
+            # A regra está na classe Tarefa: aqui só se decide a mensagem.
+            raise ValueError("A tarefa está em execução e não pode ser removida.")
+
+        tarefas_bd.remover_tarefa(ligacao, id_tarefa)
+        ligacao.commit()
+    except Exception:
+        # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
+        ligacao.rollback()
+        raise
+    finally:
+        # Corre sempre, com ou sem erro, para nunca deixar a ligação aberta.
+        ligacao.close()
