@@ -52,6 +52,31 @@ class Robot:
             and self.espaco_deposito() > 0
         )
 
+    def pode_mudar_para(self, novo_estado):
+        """
+        Devolve True se o robot pode passar do estado atual para novo_estado
+        (ver config.TRANSICOES_ROBOT). Um robot removido nunca pode mudar.
+        """
+        return (
+            self.ativo == 1
+            and novo_estado in config.TRANSICOES_ROBOT[self.estado]
+        )
+
+    def mudar_estado(self, novo_estado):
+        """
+        Muda o estado do robot, se a transição for permitida
+        (ver config.TRANSICOES_ROBOT).
+
+        Lança ValueError (e o estado fica igual) se o robot tiver sido
+        removido ou se a transição não for permitida.
+        """
+        if not self.pode_mudar_para(novo_estado):
+            raise ValueError(
+                f"Não é possível passar de '{self.estado}' para '{novo_estado}'."
+            )
+
+        self.estado = novo_estado
+
 
 # Testes rápidos, sem BD: python3 -m modelos.robot
 if __name__ == "__main__":
@@ -77,5 +102,38 @@ if __name__ == "__main__":
     r.estado = "Estacionado"
     r.ativo = 0
     assert r.esta_disponivel() is False
+
+    # Transições de estado: um robot novo, para não depender do que o r sofreu acima
+    r2 = Robot(2, "Híbrido", "Estacionado", 60, 0, "Base", 1)
+    assert r2.pode_mudar_para("A Limpar") is True
+    assert r2.pode_mudar_para("A Regressar à Base") is False
+
+    # Mudança permitida: o estado muda
+    r2.mudar_estado("A Limpar")
+    assert r2.estado == "A Limpar"
+
+    # Mudança proibida: dá ValueError e o estado fica igual.
+    # A variável só fica True se o erro acontecer; se não acontecer, o assert falha.
+    deu_erro = False
+    try:
+        r2.mudar_estado("Estacionado")  # A Limpar volta sempre à base primeiro
+    except ValueError:
+        deu_erro = True
+    assert deu_erro, "devia ter dado ValueError"
+    assert r2.estado == "A Limpar"
+
+    # Ciclo completo de um robot (decisão da dupla: volta sempre à base)
+    for estado in ["A Regressar à Base", "A Carregar", "Estacionado"]:
+        r2.mudar_estado(estado)
+    assert r2.estado == "Estacionado"
+
+    # Qualquer estado pode passar a Com Avaria, e só sai daí reparado (Estacionado)
+    r2.mudar_estado("Com Avaria")
+    assert r2.pode_mudar_para("A Limpar") is False
+    r2.mudar_estado("Estacionado")
+
+    # Um robot removido nunca pode mudar (responde False, não rebenta)
+    r2.ativo = 0
+    assert r2.pode_mudar_para("A Limpar") is False
 
     print("Todos os testes do Robot passaram ✅")
