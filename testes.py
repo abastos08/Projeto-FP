@@ -1,0 +1,484 @@
+"""
+Testes automáticos do projeto (sem janelas).
+
+Como correr, a partir da raiz do projeto:
+    python3 testes.py        (no Windows: py testes.py)
+
+Cada função testar_... experimenta uma parte do programa com assert.
+Se um assert falhar, o programa pára e o traceback mostra qual foi.
+Se tudo correr bem, aparece uma mensagem por cada parte e um resumo no fim.
+
+Os testes usam uma base de dados SÓ para testes (testes.db), que é apagada
+no início de cada parte. Assim, nunca estragam os dados do robots.db.
+"""
+
+import os
+import sqlite3
+
+import config
+
+# Mudar a BD ANTES de usar qualquer função da bd/: o obter_ligacao() lê
+# config.CAMINHO_BD sempre que abre uma ligação, por isso passa a usar esta.
+CAMINHO_BD_TESTES = os.path.join(config.PASTA_PROJETO, "testes.db")
+config.CAMINHO_BD = CAMINHO_BD_TESTES
+
+from bd.ligacao import inicializar_bd, obter_ligacao
+from bd import robots_bd, tarefas_bd, divisoes_bd, alertas_bd
+from modelos.robot import Robot
+from modelos.tarefa import Tarefa
+from logica import robots, tarefas
+
+
+# ---------------------------------------------------------------------------
+# Funções auxiliares
+# ---------------------------------------------------------------------------
+
+def bd_nova():
+    """Apaga a BD de testes e cria-a de novo, só com as divisões iniciais."""
+    if os.path.exists(CAMINHO_BD_TESTES):
+        os.remove(CAMINHO_BD_TESTES)
+    inicializar_bd()
+
+
+def deu_value_error(funcao, argumento1, argumento2=None):
+    """
+    Chama a funcao e devolve True se ela lançar ValueError, False se não lançar.
+
+    Aceita um ou dois argumentos, porque é o que as nossas funções recebem
+    (ex.: remover_robot(id) ou criar_tarefa(tipo, id_divisao)).
+    """
+    try:
+        if argumento2 is None:
+            funcao(argumento1)
+        else:
+            funcao(argumento1, argumento2)
+    except ValueError:
+        return True
+    return False
+
+
+def por_robot_em(id_robot, estado, localizacao=None):
+    """
+    Muda o estado (e a localização) de um robot diretamente na BD,
+    para preparar um teste (ex.: pôr um robot 'A Limpar' ou 'Com Avaria').
+    """
+    ligacao = obter_ligacao()
+    try:
+        robot = robots_bd.obter_robot(ligacao, id_robot)
+        robot.estado = estado
+        if localizacao is not None:
+            robot.localizacao = localizacao
+        robots_bd.atualizar_robot(ligacao, robot)
+        ligacao.commit()
+    finally:
+        ligacao.close()
+
+
+# ---------------------------------------------------------------------------
+# config.py
+# ---------------------------------------------------------------------------
+
+def testar_config():
+    """As listas e dicionários do config.py batem certo uns com os outros."""
+    # Todos os estados do robot têm uma entrada nas transições...
+    for estado in config.ESTADOS_ROBOT:
+        assert estado in config.TRANSICOES_ROBOT, f"'{estado}' não tem transições"
+
+    # ...e todas as transições apontam para estados que existem (apanha gralhas
+    # como "A limpar" em vez de "A Limpar"). Nenhum estado vai para si próprio.
+    for estado, seguintes in config.TRANSICOES_ROBOT.items():
+        for seguinte in seguintes:
+            assert seguinte in config.ESTADOS_ROBOT, f"'{seguinte}' não existe"
+        assert estado not in seguintes, f"'{estado}' não pode ir para si próprio"
+
+    # Cada modelo tem compatibilidades, e só com tipos de limpeza que existem
+    for modelo in config.MODELOS:
+        assert modelo in config.COMPATIBILIDADE, f"'{modelo}' sem compatibilidade"
+        for tipo in config.COMPATIBILIDADE[modelo]:
+            assert tipo in config.TIPOS_LIMPEZA
+
+    # Os limiares fazem sentido
+    assert 0 < config.BATERIA_CRITICA < config.BATERIA_MAXIMA
+    assert config.DEPOSITO_VAZIO < config.DEPOSITO_CHEIO
+    print("  ✅ config.py")
+
+
+# ---------------------------------------------------------------------------
+# modelos/ (sem BD)
+# ---------------------------------------------------------------------------
+
+def testar_modelo_robot():
+    """Métodos da classe Robot."""
+    r = Robot(1, "Aspirador", "Estacionado", 60, 0, "Base", 1)
+    assert r.id_formatado() == "R001"
+    assert r.pode_fazer("Aspiração") is True
+    assert r.pode_fazer("Lavagem") is False      # Aspirador não lava
+    assert r.bateria_utilizavel() == 40          # 60 - 20 (crítica)
+    assert r.espaco_deposito() == 100
+    assert r.esta_disponivel() is True
+
+    # Bateria abaixo da crítica: a utilizável nunca é negativa e não fica disponível
+    r.bateria = 15
+    assert r.bateria_utilizavel() == 0
+    assert r.esta_disponivel() is False
+
+    # Depósito cheio: sem espaço e não fica disponível
+    r.bateria = 60
+    r.deposito = 100
+    assert r.espaco_deposito() == 0
+    assert r.esta_disponivel() is False
+
+    # Um robot avariado não está disponível
+    r.deposito = 0
+    r.estado = "Com Avaria"
+    assert r.esta_disponivel() is False
+
+    # Um robot removido (soft delete) não está disponível
+    r.estado = "Estacionado"
+    r.ativo = 0
+    assert r.esta_disponivel() is False
+
+    # Transições: um robot novo, para não depender do que o r sofreu acima
+    r2 = Robot(2, "Híbrido", "Estacionado", 60, 0, "Base", 1)
+    assert r2.pode_fazer("Aspiração") is True    # o Híbrido faz as duas
+    assert r2.pode_fazer("Lavagem") is True
+    assert r2.pode_mudar_para("A Limpar") is True
+    assert r2.pode_mudar_para("A Regressar à Base") is False
+
+    # Mudança permitida: o estado muda
+    r2.mudar_estado("A Limpar")
+    assert r2.estado == "A Limpar"
+
+    # Mudança proibida: dá ValueError e o estado fica igual
+    assert deu_value_error(r2.mudar_estado, "Estacionado")  # tem de ir à base primeiro
+    assert r2.estado == "A Limpar"
+
+    # Ciclo completo (decisão da dupla: volta sempre à base e carrega)
+    for estado in ["A Regressar à Base", "A Carregar", "Estacionado"]:
+        r2.mudar_estado(estado)
+    assert r2.estado == "Estacionado"
+
+    # Qualquer estado pode passar a Com Avaria, e só sai daí reparado
+    r2.mudar_estado("Com Avaria")
+    assert r2.pode_mudar_para("A Limpar") is False   # avariado não recebe tarefas
+    r2.mudar_estado("Estacionado")
+
+    # Um robot removido nunca pode mudar (responde False, não rebenta)
+    r2.ativo = 0
+    assert r2.pode_mudar_para("A Limpar") is False
+    print("  ✅ modelos/robot.py")
+
+
+def testar_modelo_tarefa():
+    """Métodos da classe Tarefa."""
+    t = Tarefa(5, "Lavagem", 4, "Pendente", 0, None, "2026-12-15 10:00:00", None, None, 1)
+    assert t.id_formatado() == "T005"
+    assert t.falta() == 1
+    assert t.esta_terminada() is False
+
+    # Tarefa interrompida a meio (exemplo do R001 no PLANO.md).
+    # Usa-se round() porque as contas com floats podem dar 0.5239999...
+    t.progresso = 47.6
+    assert round(t.falta(), 3) == 0.524
+
+    # Tarefa concluída: não falta nada e o estado é final
+    t.progresso = 100
+    t.estado = "Concluída"
+    assert t.falta() == 0
+    assert t.esta_terminada() is True
+
+    # Os outros estados finais também contam
+    t.estado = "Cancelada"
+    assert t.esta_terminada() is True
+    t.estado = "Em Execução"
+    assert t.esta_terminada() is False
+
+    # Só não se pode remover uma tarefa Em Execução
+    assert t.pode_ser_removida() is False
+    t.estado = "Pendente"
+    assert t.pode_ser_removida() is True
+    t.estado = "Concluída"
+    assert t.pode_ser_removida() is True
+    print("  ✅ modelos/tarefa.py")
+
+
+# ---------------------------------------------------------------------------
+# bd/ (só SQL, com uma ligação aberta pelo teste)
+# ---------------------------------------------------------------------------
+
+def testar_ligacao_e_divisoes():
+    """Criação da BD, divisões iniciais e funções de divisoes_bd."""
+    bd_nova()
+    inicializar_bd()  # chamar duas vezes não pode duplicar as divisões
+
+    ligacao = obter_ligacao()
+    try:
+        divisoes = divisoes_bd.listar_divisoes(ligacao)
+        assert len(divisoes) == len(config.DIVISOES_INICIAIS) == 8
+
+        open_space = divisoes_bd.obter_divisao(ligacao, 4)
+        assert open_space["nome"] == "Open Space"
+        assert open_space["area_m2"] == 120
+
+        # Um id que não existe devolve None (em vez de rebentar)
+        assert divisoes_bd.obter_divisao(ligacao, 999) is None
+    finally:
+        ligacao.close()
+    print("  ✅ bd/ligacao.py e bd/divisoes_bd.py")
+
+
+def testar_robots_bd():
+    """Funções SQL dos robots."""
+    bd_nova()
+    ligacao = obter_ligacao()
+    try:
+        # Inserir: o robot novo vem com os valores por defeito da tabela
+        id_a = robots_bd.inserir_robot(ligacao, "Aspirador")
+        id_b = robots_bd.inserir_robot(ligacao, "Híbrido")
+        r = robots_bd.obter_robot(ligacao, id_a)
+        assert r.modelo == "Aspirador"
+        assert r.estado == "Estacionado"
+        assert r.bateria == 100 and r.deposito == 0
+        assert r.localizacao == config.LOCAL_BASE
+        assert r.ativo == 1
+        assert robots_bd.obter_robot(ligacao, 999) is None
+
+        # Listar: ordenados por id
+        assert [robot.id for robot in robots_bd.listar_robots(ligacao)] == [id_a, id_b]
+
+        # Atualizar (carregar -> alterar -> gravar)
+        r.estado = "A Limpar"
+        r.bateria = 55.5
+        r.localizacao = "Cozinha"
+        assert robots_bd.atualizar_robot(ligacao, r) is True
+        r = robots_bd.obter_robot(ligacao, id_a)
+        assert r.estado == "A Limpar" and r.bateria == 55.5 and r.localizacao == "Cozinha"
+
+        # Remover (soft delete): sai da lista, mas continua na BD
+        assert robots_bd.remover_robot(ligacao, id_a) is True
+        assert robots_bd.remover_robot(ligacao, id_a) is False   # já estava removido
+        assert [robot.id for robot in robots_bd.listar_robots(ligacao)] == [id_b]
+        assert robots_bd.obter_robot(ligacao, id_a).ativo == 0
+
+        # Um robot removido já não se atualiza
+        assert robots_bd.atualizar_robot(ligacao, r) is False
+
+        # A BD recusa uma bateria fora de 0..100 (CHECK na tabela)
+        r = robots_bd.obter_robot(ligacao, id_b)
+        r.bateria = 150
+        deu_erro = False
+        try:
+            robots_bd.atualizar_robot(ligacao, r)
+        except sqlite3.IntegrityError:
+            deu_erro = True
+        assert deu_erro, "a BD devia recusar bateria = 150"
+    finally:
+        ligacao.close()
+    print("  ✅ bd/robots_bd.py")
+
+
+def testar_tarefas_bd():
+    """Funções SQL das tarefas."""
+    bd_nova()
+    ligacao = obter_ligacao()
+    try:
+        # Inserir: a B é criada ANTES da A (data mais antiga)
+        id_a = tarefas_bd.inserir_tarefa(ligacao, "Lavagem", 4, "2026-12-15 10:00:00")
+        id_b = tarefas_bd.inserir_tarefa(ligacao, "Aspiração", 1, "2026-12-14 09:00:00")
+
+        # Obter: a tarefa nova vem com os valores por defeito da tabela
+        t = tarefas_bd.obter_tarefa(ligacao, id_a)
+        assert t.estado == "Pendente"
+        assert t.progresso == 0
+        assert t.id_robot is None
+        assert tarefas_bd.obter_tarefa(ligacao, 999) is None
+
+        # Listar: ordenadas por data de criação (enunciado), por isso a B vem primeiro
+        assert [tarefa.id for tarefa in tarefas_bd.listar_tarefas(ligacao)] == [id_b, id_a]
+
+        # Atualizar (carregar -> alterar -> gravar)
+        t.estado = "Em Execução"
+        t.progresso = 47.6
+        t.data_inicio = "2026-12-15 10:00:00"
+        assert tarefas_bd.atualizar_tarefa(ligacao, t) is True
+        assert tarefas_bd.obter_tarefa(ligacao, id_a).progresso == 47.6
+
+        # Remover (soft delete): sai da lista, mas continua na BD
+        assert tarefas_bd.remover_tarefa(ligacao, id_b) is True
+        assert tarefas_bd.remover_tarefa(ligacao, id_b) is False   # já estava removida
+        assert id_b not in [tarefa.id for tarefa in tarefas_bd.listar_tarefas(ligacao)]
+        assert tarefas_bd.obter_tarefa(ligacao, id_b).ativo == 0
+
+        # Chave estrangeira: uma divisão que não existe é recusada pela BD
+        deu_erro = False
+        try:
+            tarefas_bd.inserir_tarefa(ligacao, "Lavagem", 999, "2026-12-15 10:00:00")
+        except sqlite3.IntegrityError:
+            deu_erro = True
+        assert deu_erro, "a BD devia recusar a divisão 999"
+    finally:
+        ligacao.close()
+    print("  ✅ bd/tarefas_bd.py")
+
+
+def testar_alertas_bd():
+    """Funções SQL dos alertas, incluindo a armadilha das datas."""
+    bd_nova()
+    ligacao = obter_ligacao()
+    try:
+        r1 = robots_bd.inserir_robot(ligacao, "Aspirador")
+        r2 = robots_bd.inserir_robot(ligacao, "Híbrido")
+
+        # Inserir: com e sem descrição (sem descrição fica None/NULL)
+        id_a = alertas_bd.inserir_alerta(ligacao, r2, "Avaria", "2026-12-20 09:00:00", "motor")
+        alertas_bd.inserir_alerta(ligacao, r1, "Bateria fraca", "2026-12-21 14:30:00")
+        alertas_bd.inserir_alerta(ligacao, r1, "Depósito cheio", "2026-12-20 08:00:00")
+        alertas_bd.inserir_alerta(ligacao, r1, "Avaria", "2026-12-19 23:59:59")   # antes do intervalo
+        alertas_bd.inserir_alerta(ligacao, r1, "Avaria", "2026-12-22 00:00:00")   # depois do intervalo
+        assert isinstance(id_a, int)
+
+        alertas = alertas_bd.listar_alertas(ligacao, "2026-12-20", "2026-12-21")
+
+        # Só os 3 do intervalo, e o do ÚLTIMO dia à tarde tem de entrar
+        # (era a armadilha: '2026-12-21 14:30:00' <= '2026-12-21' dá False)
+        assert len(alertas) == 3
+        assert "2026-12-21 14:30:00" in [alerta["data_hora"] for alerta in alertas]
+
+        # Ordenados por robot e, dentro de cada robot, por data/hora
+        ordem = [(alerta["id_robot"], alerta["data_hora"]) for alerta in alertas]
+        assert ordem == [
+            (r1, "2026-12-20 08:00:00"),
+            (r1, "2026-12-21 14:30:00"),
+            (r2, "2026-12-20 09:00:00"),
+        ]
+
+        # Devolve dicionários, e a descrição em falta vem como None
+        assert alertas[0]["descricao"] is None
+        assert alertas[2]["descricao"] == "motor"
+
+        # Intervalo sem alertas: lista vazia (não é um erro)
+        assert alertas_bd.listar_alertas(ligacao, "2025-01-01", "2025-01-31") == []
+
+        # Chave estrangeira: um robot que não existe é recusado pela BD
+        deu_erro = False
+        try:
+            alertas_bd.inserir_alerta(ligacao, 999, "Avaria", "2026-12-20 10:00:00")
+        except sqlite3.IntegrityError:
+            deu_erro = True
+        assert deu_erro, "a BD devia recusar o robot 999"
+    finally:
+        ligacao.close()
+    print("  ✅ bd/alertas_bd.py")
+
+
+# ---------------------------------------------------------------------------
+# logica/ (regras e validações; cada função abre e fecha a sua ligação)
+# ---------------------------------------------------------------------------
+
+def testar_logica_robots():
+    """Regras dos robots: adicionar, obter, listar, remover e reparar."""
+    bd_nova()
+
+    # Adicionar: devolve o id; modelo inválido é recusado
+    id_a = robots.adicionar_robot("Aspirador")
+    id_b = robots.adicionar_robot("Híbrido")
+    id_c = robots.adicionar_robot("Lavador de Chão")
+    assert isinstance(id_a, int)
+    assert deu_value_error(robots.adicionar_robot, "Torradeira")
+    assert deu_value_error(robots.adicionar_robot, "aspirador")   # maiúsculas contam
+
+    # Obter: robot que não existe dá ValueError
+    assert robots.obter_robot(id_a).modelo == "Aspirador"
+    assert deu_value_error(robots.obter_robot, 999)
+
+    # Listar: só os ativos, por ordem de id
+    assert [r.id for r in robots.listar_robots()] == [id_a, id_b, id_c]
+
+    # Remover: não se remove um robot A Limpar (decisão da dupla)
+    por_robot_em(id_b, "A Limpar", "Cozinha")
+    assert deu_value_error(robots.remover_robot, id_b)
+    assert robots.obter_robot(id_b).ativo == 1
+
+    # Remover: caso normal, já removido e inexistente
+    robots.remover_robot(id_a)
+    assert robots.obter_robot(id_a).ativo == 0
+    assert deu_value_error(robots.remover_robot, id_a)
+    assert deu_value_error(robots.remover_robot, 999)
+    assert [r.id for r in robots.listar_robots()] == [id_b, id_c]
+
+    # Reparar: um robot avariado fica Estacionado, na Base, cheio e vazio
+    ligacao = obter_ligacao()
+    try:
+        r = robots_bd.obter_robot(ligacao, id_c)
+        r.estado = "Com Avaria"
+        r.localizacao = "WC"
+        r.bateria = 35
+        r.deposito = 80
+        robots_bd.atualizar_robot(ligacao, r)
+        ligacao.commit()
+    finally:
+        ligacao.close()
+    robots.reparar_robot(id_c)
+    r = robots.obter_robot(id_c)
+    assert r.estado == "Estacionado"
+    assert r.localizacao == config.LOCAL_BASE
+    assert r.bateria == config.BATERIA_MAXIMA
+    assert r.deposito == config.DEPOSITO_VAZIO
+
+    # Reparar: só robots Com Avaria. Um robot A Carregar também podia ir para
+    # Estacionado pelas transições, por isso tem de ser recusado à parte.
+    por_robot_em(id_b, "A Carregar", config.LOCAL_BASE)
+    assert deu_value_error(robots.reparar_robot, id_b)
+    assert robots.obter_robot(id_b).estado == "A Carregar"     # não mexeu
+    assert deu_value_error(robots.reparar_robot, id_c)         # já está reparado
+    assert deu_value_error(robots.reparar_robot, id_a)         # removido
+    assert deu_value_error(robots.reparar_robot, 999)          # não existe
+    print("  ✅ logica/robots.py")
+
+
+def testar_logica_tarefas():
+    """Regras das tarefas: criar."""
+    bd_nova()
+
+    id_t = tarefas.criar_tarefa("Lavagem", 4)
+    assert isinstance(id_t, int)
+
+    # A tarefa fica gravada, Pendente, com a data de criação preenchida
+    ligacao = obter_ligacao()
+    try:
+        t = tarefas_bd.obter_tarefa(ligacao, id_t)
+    finally:
+        ligacao.close()
+    assert t.estado == "Pendente"
+    assert t.data_criacao is not None
+
+    # Tipo inválido e divisão inexistente são recusados com ValueError
+    assert deu_value_error(tarefas.criar_tarefa, "Pintura", 4)
+    assert deu_value_error(tarefas.criar_tarefa, "Lavagem", 999)
+    print("  ✅ logica/tarefas.py")
+
+
+# ---------------------------------------------------------------------------
+# Correr tudo
+# ---------------------------------------------------------------------------
+
+def correr_todos():
+    """Corre todos os testes, por ordem: do mais simples para o mais complexo."""
+    print("A correr os testes...")
+    testar_config()
+    testar_modelo_robot()
+    testar_modelo_tarefa()
+    testar_ligacao_e_divisoes()
+    testar_robots_bd()
+    testar_tarefas_bd()
+    testar_alertas_bd()
+    testar_logica_robots()
+    testar_logica_tarefas()
+
+    # Arrumar: a BD de testes não é precisa depois de os testes acabarem
+    os.remove(CAMINHO_BD_TESTES)
+    print("Todos os testes passaram ✅")
+
+
+if __name__ == "__main__":
+    correr_todos()

@@ -129,3 +129,46 @@ def listar_robots():
         # Só é uma leitura: basta garantir que a ligação fecha.
         ligacao.close()
     return robots
+
+
+def reparar_robot(id_robot):
+    """
+    Repara um robot avariado: fica 'Estacionado', na Base, com a bateria
+    cheia e o depósito vazio (decisão da dupla, ver PLANO.md), pronto a
+    receber tarefas.
+
+    Parâmetros:
+        id_robot (int): o id do robot a reparar
+
+    Lança:
+        ValueError: se o robot não existir, se tiver sido removido
+                    ou se não estiver 'Com Avaria'
+    """
+    ligacao = obter_ligacao()
+    try:
+        # Carregar e validar com a MESMA ligação que vai gravar (tudo ou nada).
+        robot = robots_bd.obter_robot(ligacao, id_robot)
+        if robot is None:
+            raise ValueError(f"Não existe nenhum robot com id {id_robot}")
+        elif not robot.ativo:
+            raise ValueError("Este robot já foi removido.")
+        elif robot.estado != "Com Avaria":
+            # Necessário: o mudar_estado sozinho deixava passar um robot
+            # 'A Carregar', porque 'A Carregar -> Estacionado' é permitido.
+            raise ValueError(
+                f"Só se reparam robots com avaria (este está '{robot.estado}')."
+            )
+
+        # Alterar o objeto e só depois gravá-lo (carregar -> alterar -> gravar)
+        robot.mudar_estado("Estacionado")
+        robot.localizacao = config.LOCAL_BASE
+        robot.bateria = config.BATERIA_MAXIMA
+        robot.deposito = config.DEPOSITO_VAZIO
+        robots_bd.atualizar_robot(ligacao, robot)
+        ligacao.commit()
+    except Exception:
+        # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
+        ligacao.rollback()
+        raise
+    finally:
+        ligacao.close()

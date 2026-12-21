@@ -83,7 +83,9 @@ CUSTOS_POR_M2 = {
 
 # Limiares (em %)
 BATERIA_CRITICA = 20   # o robot pára de limpar aqui e regressa à base
+BATERIA_MAXIMA = 100   # o robot pára de carregar aqui e fica estacionado
 DEPOSITO_CHEIO = 100   # o robot pára de limpar aqui e regressa à base
+DEPOSITO_VAZIO = 0     # como fica o depósito depois de esvaziado na base
 
 # Uma divisão sem limpeza concluída há mais de X dias "precisa de atenção"
 DIAS_SEM_LIMPEZA = 3

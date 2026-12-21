@@ -181,11 +181,9 @@ Tabelas (decididas, ver `PLANO.md`): `robots`, `divisoes`, `tarefas`, `sessoes` 
 python3 main.py
 ```
 
-Para testar só a lógica, sem GUI: `python3 -c "from logica import tarefas; ..."` ou um pequeno `testes.py` com `assert`.
+Para correr todos os testes (sem GUI), a partir da **raiz do projeto**: `python3 testes.py`. Os testes usam uma BD própria (`testes.db`, apagada no fim) e nunca mexem no `robots.db`. Os testes ficam todos no `testes.py`, e não em blocos `if __name__ == "__main__"` dentro dos módulos.
 
-Para testar só a BD (cria `robots.db` e mostra as divisões), a partir da **raiz do projeto**: `python3 -m bd.ligacao`.
-
-**No Windows** usa-se `py` em vez de `python3` (ex.: `py main.py`, `py -m bd.ligacao`). O comando `python` pode abrir o atalho da Microsoft Store em vez do Python instalado.
+**No Windows** usa-se `py` em vez de `python3` (ex.: `py main.py`, `py testes.py`). O comando `python` pode abrir o atalho da Microsoft Store em vez do Python instalado.
 
 ---
 
