@@ -55,8 +55,17 @@ COMPATIBILIDADE = {
     "Híbrido": ["Aspiração", "Lavagem"],
 }
 
-# TODO (Fase 2, a fazer por nós): dicionários TRANSICOES_TAREFA e
-# TRANSICOES_ROBOT, com estado atual -> lista de estados permitidos.
+# Máquina de estados do robot (ver o diagrama no PLANO.md):
+# estado atual -> lista de estados para onde pode ir. O que não está na lista é proibido.
+# No fim de cada sessão de limpeza o robot volta SEMPRE à base e carrega,
+# por isso "A Limpar" não passa diretamente para "Estacionado".
+TRANSICOES_ROBOT = {
+    "Estacionado":        ["A Limpar", "A Carregar", "Com Avaria"],
+    "A Limpar":           ["A Regressar à Base", "Com Avaria"],
+    "A Regressar à Base": ["A Carregar", "Com Avaria"],
+    "A Carregar":         ["Estacionado", "Com Avaria"],
+    "Com Avaria":         ["Estacionado"],
+}
 
 # ---------------------------------------------------------------------------
 # Simulação de consumo (custos por m², por tipo de limpeza)

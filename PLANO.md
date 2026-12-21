@@ -43,7 +43,8 @@ Isto é o coração do projeto. Se perceberem este ciclo, percebem o trabalho to
 4. Robot TRABALHA                    → aplica o ALGORITMO (ver abaixo): calcula que fração consegue fazer
                                        grava uma SESSÃO (robot, início, fim, % feita)
                                        bateria ↓   depósito ↑   progresso ↑
-5a. Fez tudo (fração = 1)            → tarefa: Concluída (data/hora de fim) | robot: Estacionado
+5a. Fez tudo (fração = 1)            → tarefa: Concluída (data/hora de fim)
+                                       robot: A Regressar à Base → A Carregar → Estacionado (volta SEMPRE à base)
 5b. Bateria crítica / depósito cheio → robot pára a meio e REGRESSA À BASE sozinho
     (fração < 1)                       grava um ALERTA (bateria fraca ou depósito cheio)
                                        tarefa: volta a Pendente, com o progresso guardado
@@ -80,9 +81,8 @@ O enunciado obriga a que as mudanças de estado sejam **lógicas**. Tudo o que n
 **Robot:**
 
 ```
-   Estacionado ──► A Limpar ──► Estacionado                                   (tarefa concluída)
-                      │
-                      └──► A Regressar à Base ──► A Carregar ──► Estacionado   (interrompida)
+   Estacionado ──► A Limpar ──► A Regressar à Base ──► A Carregar ──► Estacionado
+                   (no fim de cada sessão, concluída ou interrompida, volta SEMPRE à base)
 
    Estacionado ──► A Carregar                                                 (carregar manualmente)
    (qualquer estado) ──► Com Avaria ──► Estacionado                           (depois de reparado)
@@ -92,7 +92,7 @@ O enunciado obriga a que as mudanças de estado sejam **lógicas**. Tudo o que n
 
 A primeira ideia era: "se a bateria acabar a meio, a tarefa fica `Falhada`". Ao fazermos as contas, vimos que lavar o Open Space precisa de **84%** de bateria, mas um robot só tem **80% utilizáveis** (de 100% até aos 20% críticos). Com essa regra, o Open Space **nunca** ficaria limpo.
 
-**Solução:** a tarefa é feita **aos bocados**. Quando o robot pára, a tarefa volta a `Pendente` com o progresso guardado, e cada bocado de trabalho fica registado numa **sessão**. `Falhada` passou a ser só para as **avarias**. Isto bate certo com o enunciado: *"bateria suficiente para, pelo menos, **uma parte** da tarefa"*.
+**Solução:** a tarefa é feita **aos bocados**. Quando o robot pára, a tarefa volta a `Pendente` com o progresso guardado, e cada bocado de trabalho fica registado numa **sessão**. `Falhada` passou a ser só para as **avarias**. Isto bate certo com o enunciado: _"bateria suficiente para, pelo menos, **uma parte** da tarefa"_.
 
 💡 Dica de implementação: um **dicionário** em que a chave é o estado atual e o valor é a lista de estados permitidos a seguir. Validar uma transição fica numa só linha.
 
@@ -100,12 +100,12 @@ A primeira ideia era: "se a bateria acabar a meio, a tarefa fica `Falhada`". Ao 
 
 "Mapa" aqui quer dizer **relatório/tabela**. São 4 e todos olham para o **histórico** guardado na base de dados:
 
-| Mapa                  | Pergunta a que responde                                                     | De onde vêm os dados                                                                 |
-| --------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| **Horas de trabalho** | Quantas horas trabalhou cada robot entre o dia X e o dia Y?                 | Soma de (fim − início) das **sessões** de cada robot nesse intervalo                 |
+| Mapa                  | Pergunta a que responde                                                     | De onde vêm os dados                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Horas de trabalho** | Quantas horas trabalhou cada robot entre o dia X e o dia Y?                 | Soma de (fim − início) das **sessões** de cada robot nesse intervalo                                                          |
 | **Áreas**             | Que divisões são mais limpas? Quais precisam de mais atenção?               | Contar tarefas concluídas por divisão; **atenção** = sem limpeza concluída há mais de `DIAS_SEM_LIMPEZA` dias, ou nunca limpa |
-| **Eficiência**        | Quanto tempo demora, em média, uma tarefa por modelo de robot, ou por área? | Média do tempo **efetivo** (soma das sessões) das tarefas concluídas, agrupada       |
-| **Alertas**           | Que problemas teve cada robot entre o dia X e o dia Y?                      | Tabela `alertas` (bateria fraca, depósito cheio, avaria) com data/hora              |
+| **Eficiência**        | Quanto tempo demora, em média, uma tarefa por modelo de robot, ou por área? | Média do tempo **efetivo** (soma das sessões) das tarefas concluídas, agrupada                                                |
+| **Alertas**           | Que problemas teve cada robot entre o dia X e o dia Y?                      | Tabela `alertas` (bateria fraca, depósito cheio, avaria) com data/hora                                                        |
 
 ⚠️ As horas vêm das **sessões** e não de (fim − início) da tarefa, porque esse intervalo incluiria o tempo em que o robot esteve a carregar.
 
@@ -115,17 +115,17 @@ A duração de cada sessão **é calculada** a partir do tamanho da área, do ti
 
 Para os relatórios terem conteúdo, o programa gera no arranque **dados de exemplo com histórico** (tarefas, sessões e alertas espalhados por vários dias).
 
-*(Opções postas de parte: **B**, um botão "Avançar tempo", que é mais rico mas mais difícil e fica como extra possível; **C**, o tempo real, que dá durações sem sentido.)*
+_(Opções postas de parte: **B**, um botão "Avançar tempo", que é mais rico mas mais difícil e fica como extra possível; **C**, o tempo real, que dá durações sem sentido.)_
 
 ### As 5 tabelas da base de dados ✅
 
-| Tabela      | Colunas (o tipo exato é decidido na Fase 0)                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `robots`    | id, modelo, estado, bateria, deposito, localizacao, ativo                                                                       |
-| `divisoes`  | id, nome, area_m2                                                                                                               |
-| `tarefas`   | id, tipo, id_divisao (FK), estado, **progresso**, id_robot (FK, o robot atual; vazio quando Pendente), data_criacao, data_inicio, data_fim, ativo |
-| `sessoes`   | id, id_tarefa (FK), id_robot (FK), inicio, fim, percentagem_feita                                                               |
-| `alertas`   | id, id_robot (FK), tipo, data_hora, descricao                                                                                   |
+| Tabela     | Colunas (o tipo exato é decidido na Fase 0)                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `robots`   | id, modelo, estado, bateria, deposito, localizacao, ativo                                                                                         |
+| `divisoes` | id, nome, area_m2                                                                                                                                 |
+| `tarefas`  | id, tipo, id_divisao (FK), estado, **progresso**, id_robot (FK, o robot atual; vazio quando Pendente), data_criacao, data_inicio, data_fim, ativo |
+| `sessoes`  | id, id_tarefa (FK), id_robot (FK), inicio, fim, percentagem_feita                                                                                 |
+| `alertas`  | id, id_robot (FK), tipo, data_hora, descricao                                                                                                     |
 
 - **FK** = chave estrangeira, uma coluna que aponta para o `id` de outra tabela.
 - `tarefas` → `sessoes` é uma relação **um-para-muitos**: uma tarefa tem uma ou mais sessões.
@@ -138,20 +138,21 @@ Para os relatórios terem conteúdo, o programa gera no arranque **dados de exem
 
 **Sessão 1: começa às 10:00 (é interrompida)**
 
-| Passo | Conta | Resultado |
-|---|---|---|
-| Falta fazer | 100% − 0% | 100% da tarefa |
-| Bateria precisa | 84% × 1 | 84% |
-| Depósito precisa | 24% × 1 | 24% |
-| Bateria utilizável | 60 − 20 (crítica) | 40% |
-| Espaço no depósito | 100 − 0 | 100% |
+| Passo                         | Conta                        | Resultado                        |
+| ----------------------------- | ---------------------------- | -------------------------------- |
+| Falta fazer                   | 100% − 0%                    | 100% da tarefa                   |
+| Bateria precisa               | 84% × 1                      | 84%                              |
+| Depósito precisa              | 24% × 1                      | 24%                              |
+| Bateria utilizável            | 60 − 20 (crítica)            | 40%                              |
+| Espaço no depósito            | 100 − 0                      | 100%                             |
 | **Fração que consegue fazer** | menor de: 1 · 40/84 · 100/24 | **0,476** (o limite é a bateria) |
-| Tempo | 240 × 0,476 | 114 min → **fim às 11:54** |
-| Bateria final | 60 − 40 | **20%** |
-| Depósito final | 0 + 24 × 0,476 | **11,4%** |
-| Progresso da tarefa | 0 + 47,6 | **47,6%** |
+| Tempo                         | 240 × 0,476                  | 114 min → **fim às 11:54**       |
+| Bateria final                 | 60 − 40                      | **20%**                          |
+| Depósito final                | 0 + 24 × 0,476               | **11,4%**                        |
+| Progresso da tarefa           | 0 + 47,6                     | **47,6%**                        |
 
 Como a fração < 1, a tarefa foi **interrompida**:
+
 - **Robot:** A Limpar → A Regressar à Base → A Carregar.
 - **Tarefa:** Em Execução → **Pendente** (progresso 47,6%, sem robot atribuído).
 - **Gravado na BD:**
@@ -164,21 +165,22 @@ Como a fração < 1, a tarefa foi **interrompida**:
 
 **Sessão 2: retoma às 14:00 (conclui)**
 
-| Passo | Conta | Resultado |
-|---|---|---|
-| Falta fazer | 100% − 47,6% | 52,4% da tarefa |
-| Bateria precisa | 84% × 0,524 | 44% |
-| Depósito precisa | 24% × 0,524 | 12,6% |
-| Bateria utilizável | 100 − 20 | 80% |
-| Espaço no depósito | 100 − 0 | 100% |
-| **Fração que consegue fazer** | menor de: 1 · 80/44 · 100/12,6 | **1** (consegue tudo!) |
-| Tempo | 240 × 0,524 | 126 min → **fim às 16:06** |
-| Bateria final | 100 − 44 | **56%** |
-| Depósito final | 0 + 12,6 | **12,6%** |
-| Progresso da tarefa | 47,6 + 52,4 | **100%** |
+| Passo                         | Conta                          | Resultado                  |
+| ----------------------------- | ------------------------------ | -------------------------- |
+| Falta fazer                   | 100% − 47,6%                   | 52,4% da tarefa            |
+| Bateria precisa               | 84% × 0,524                    | 44%                        |
+| Depósito precisa              | 24% × 0,524                    | 12,6%                      |
+| Bateria utilizável            | 100 − 20                       | 80%                        |
+| Espaço no depósito            | 100 − 0                        | 100%                       |
+| **Fração que consegue fazer** | menor de: 1 · 80/44 · 100/12,6 | **1** (consegue tudo!)     |
+| Tempo                         | 240 × 0,524                    | 126 min → **fim às 16:06** |
+| Bateria final                 | 100 − 44                       | **56%**                    |
+| Depósito final                | 0 + 12,6                       | **12,6%**                  |
+| Progresso da tarefa           | 47,6 + 52,4                    | **100%**                   |
 
 Como a fração = 1, a tarefa foi **concluída**:
-- **Robot:** A Limpar → Estacionado (56% > 20% e depósito < 100%, por isso não precisa de ir à base).
+
+- **Robot:** A Limpar → A Regressar à Base → A Carregar → Estacionado. Mesmo com 56% de bateria, volta sempre à base (decisão revista, ver a Parte 5) e fica com 100% de bateria e 0% de depósito, pronto para a próxima tarefa.
 - **Tarefa:** Em Execução → **Concluída** (data de fim 16:06).
 - **Gravado na BD:**
   - `INSERT` em `sessoes`: (T005, R001, 14:00, 16:06, 52,4%)
@@ -204,9 +206,10 @@ TRABALHAR(robot, tarefa, hora_inicio):
       progresso += falta × fracao × 100
  6. Gravar a sessão (tarefa, robot, início, início + minutos, % feita)
  7. Decidir o final:
-      SE fracao == 1  → tarefa Concluída, robot Estacionado
+      SE fracao == 1  → tarefa Concluída
       SENÃO           → tarefa Pendente, gravar alerta (bateria OU depósito,
-                         conforme o que limitou), robot regressa à base
+                         conforme o que limitou)
+      Em AMBOS os casos → robot regressa à base, carrega e esvazia, fica Estacionado
 ```
 
 - **Porque é que o `1` está no "menor de"?** Garante que nunca se faz mais de 100% da tarefa. Sem ele, na sessão 2 a fração seria 80/44 = 1,82 e o progresso chegaria aos 143%.
@@ -249,7 +252,7 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 
 1. ✅ `config.py`: todas as constantes (modelos, tipos, estados, compatibilidades, custos por m², limiares).
 2. ✅ `bd/ligacao.py`: abrir a ligação, criar as 5 tabelas (`CREATE TABLE IF NOT EXISTS`) e inserir as divisões iniciais.
-3. `modelos/robot.py` (Anderson) e `modelos/tarefa.py` (Ivo): as classes, com os atributos das tabelas e métodos simples (ex.: `id_formatado()`, `pode_fazer(tipo)`, `bateria_utilizavel()`, `falta()`).
+3. ✅`modelos/robot.py` (Anderson) e `modelos/tarefa.py` (Ivo): as classes, com os atributos das tabelas e métodos simples (ex.: `id_formatado()`, `pode_fazer(tipo)`, `bateria_utilizavel()`, `falta()`).
 4. `bd/robots_bd.py` e `bd/tarefas_bd.py`: inserir, listar, obter por id, atualizar e remover (soft delete). Devolvem e recebem **objetos**. Todas recebem a `ligacao` como 1.º parâmetro e **não** fazem `commit`/`close`: a transação é controlada pela `logica/` (ver CLAUDE.md).
 5. `logica/robots.py` e `logica/tarefas.py`: adicionar e remover **com validações simples** (modelo válido, divisão válida, não remover um robot que está a limpar…).
 6. Um `testes.py` com `assert` que experimenta tudo isto **sem janelas**.
@@ -348,16 +351,17 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 
 Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está feito.
 
-| Fase | Anderson (robots) | Ivo (tarefas e divisões) | Juntos |
-| --- | --- | --- | --- |
-| **0** (treino) | Mini-exercícios SQLite + tkinter em `treino/` | Mini-exercícios SQLite + tkinter em `treino/` | — |
-| **1** (até 16/12) | ✅ `modelos/robot.py`<br>✅ `bd/robots_bd.py`: inserir, listar, obter, atualizar, remover (soft delete)<br>`logica/robots.py`: adicionar e remover com validações (modelo válido, não remover um robot `A Limpar`) | ✅ `modelos/tarefa.py`: classe `Tarefa` (`id_formatado()` → `T001`, `falta()` → 0 a 1, `esta_terminada()`, `pode_ser_removida()`)<br>✅ `bd/divisoes_bd.py`: listar e obter divisões<br>✅ `bd/tarefas_bd.py`: inserir, listar (**ordenadas por data**), obter, atualizar, remover (soft delete)<br>`logica/tarefas.py`: criar (tipo válido, divisão existe) e remover (não remover uma tarefa `Em Execução`) | `testes.py` (cada um junta os testes da sua parte) |
-| **2** (17–21/12) | `TRANSICOES_ROBOT` no `config.py` + validação<br>`bd/alertas_bd.py`: inserir e listar alertas<br>Carregar/esvaziar na base; marcar avaria e reparar | `TRANSICOES_TAREFA` no `config.py` + validação<br>`bd/sessoes_bd.py`: inserir e listar sessões<br>Atribuir/iniciar uma tarefa (compatibilidade, robot disponível) e cancelar | **O algoritmo `trabalhar()`** e o regresso automático à base<br>Teste do exemplo do R001 (2 sessões) |
-| **3** (22–27/12) | `gui/ecra_robots.py`<br>`gui/janela_principal.py` (`ttk.Notebook`) | `gui/ecra_tarefas.py`<br>`main.py` | Ciclo de vida completo só com o rato |
-| **4** (28–30/12) | Mapa de **horas de trabalho** e mapa de **alertas**<br>Gerador de dados de exemplo com histórico | Mapa de **áreas** e mapa de **eficiência**<br>`gui/ecra_relatorios.py` | Extras, se sobrar tempo |
-| **5** (31/12–3/1) | — | — | Testes "partir o programa", relatório, pitch, simulação da defesa |
+| Fase              | Anderson (robots)                                                                                                                                                                                                  | Ivo (tarefas e divisões)                                                                                                                                                                                                                                                                                                                                                                                      | Juntos                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **0** (treino)    | Mini-exercícios SQLite + tkinter em `treino/`                                                                                                                                                                      | Mini-exercícios SQLite + tkinter em `treino/`                                                                                                                                                                                                                                                                                                                                                                 | —                                                                                                    |
+| **1** (até 16/12) | ✅ `modelos/robot.py`<br>✅ `bd/robots_bd.py`: inserir, listar, obter, atualizar, remover (soft delete)<br>`logica/robots.py`: adicionar e remover com validações (modelo válido, não remover um robot `A Limpar`) | ✅ `modelos/tarefa.py`: classe `Tarefa` (`id_formatado()` → `T001`, `falta()` → 0 a 1, `esta_terminada()`, `pode_ser_removida()`)<br>✅ `bd/divisoes_bd.py`: listar e obter divisões<br>✅ `bd/tarefas_bd.py`: inserir, listar (**ordenadas por data**), obter, atualizar, remover (soft delete)<br>`logica/tarefas.py`: criar (tipo válido, divisão existe) e remover (não remover uma tarefa `Em Execução`) | `testes.py` (cada um junta os testes da sua parte)                                                   |
+| **2** (17–21/12)  | `TRANSICOES_ROBOT` no `config.py` + validação<br>`bd/alertas_bd.py`: inserir e listar alertas<br>Carregar/esvaziar na base; marcar avaria e reparar                                                                | `TRANSICOES_TAREFA` no `config.py` + validação<br>`bd/sessoes_bd.py`: inserir e listar sessões<br>Atribuir/iniciar uma tarefa (compatibilidade, robot disponível) e cancelar                                                                                                                                                                                                                                  | **O algoritmo `trabalhar()`** e o regresso automático à base<br>Teste do exemplo do R001 (2 sessões) |
+| **3** (22–27/12)  | `gui/ecra_robots.py`<br>`gui/janela_principal.py` (`ttk.Notebook`)                                                                                                                                                 | `gui/ecra_tarefas.py`<br>`main.py`                                                                                                                                                                                                                                                                                                                                                                            | Ciclo de vida completo só com o rato                                                                 |
+| **4** (28–30/12)  | Mapa de **horas de trabalho** e mapa de **alertas**<br>Gerador de dados de exemplo com histórico                                                                                                                   | Mapa de **áreas** e mapa de **eficiência**<br>`gui/ecra_relatorios.py`                                                                                                                                                                                                                                                                                                                                        | Extras, se sobrar tempo                                                                              |
+| **5** (31/12–3/1) | —                                                                                                                                                                                                                  | —                                                                                                                                                                                                                                                                                                                                                                                                             | Testes "partir o programa", relatório, pitch, simulação da defesa                                    |
 
 **Onde as duas partes se tocam (combinem os nomes das funções antes de começar):**
+
 - A atribuição (Ivo) usa `robot.pode_fazer(tipo)` e `robot.esta_disponivel()` da classe `Robot` (Anderson). Estas duas já existem.
 - Marcar avaria (Anderson) tem de pôr a tarefa em curso como `Falhada`, usando a validação de transições da tarefa (Ivo).
 - O `trabalhar()` usa as duas classes, mais as sessões (Ivo) e os alertas (Anderson).
@@ -405,51 +409,53 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 
 ## Parte 5: As nossas decisões ✅
 
-| Decisão | O que escolhemos | Porquê |
-| --- | --- | --- |
-| Interface e base de dados | tkinter + ttk e SQLite | Vêm com o Python (nada para instalar, e a entrega em `.zip` funciona em qualquer PC). O SQLite não precisa de servidor e ensina SQL. |
-| Arquitetura | 3 camadas: `gui/` → `logica/` → `bd/`, mais `modelos/` usado por todas | Cada parte fica pequena e explicável. A lógica testa-se sem janelas, e só a camada `bd/` escreve SQL. |
-| Classes ou funções | **Misto:** classes `Robot` e `Tarefa` (`modelos/`) e uma classe por ecrã na GUI; funções na `bd/` e na `logica/` | As regras de um só robot ou de uma só tarefa ficam junto dos dados (`robot.pode_fazer(...)`). O que coordena várias entidades (ex.: o algoritmo) fica em funções. Na GUI, as classes evitam variáveis globais. |
-| Transições da tarefa | Diagrama da Parte 1. `Em Execução → Pendente` (interrompida) e `→ Cancelada` permitidos. Estados finais: Concluída, Falhada, Cancelada | Impede saltos ilógicos (ex.: Pendente → Concluída) e permite retomar tarefas interrompidas. |
-| Transições do robot | Diagrama da Parte 1. Depois de reparado, `Com Avaria → Estacionado` | Depois da reparação, o robot fica pronto a receber tarefas. |
-| Bateria acaba / depósito enche a meio | A tarefa volta a `Pendente` com o progresso guardado, e este ou outro robot retoma-a | Com "Falhada", as áreas grandes (ex.: lavar o Open Space) nunca ficariam limpas. O enunciado fala em fazer "pelo menos uma parte". |
-| Trabalho feito aos bocados | Tabela `sessoes` (um início e um fim por cada bocado) | Uma tarefa pode ter várias sessões, e as horas reais de cada robot não incluem o tempo a carregar. |
-| Avaria a meio da tarefa | Robot `Com Avaria` e tarefa `Falhada` | Uma avaria é um problema real, ao contrário de falta de bateria, que é normal. |
-| Como passa o tempo | Opção A: duração calculada (área × tipo × fração) | É simples e realista, dá durações coerentes nos relatórios e cumpre a valorização "Simulação de Consumo". |
-| IDs | Automáticos (`INTEGER PRIMARY KEY`), mostrados como `R001` / `T001` | A BD garante que são únicos, e o formato é legível para o utilizador. |
-| Divisões | Tabela `divisoes` com dados iniciais. Extra: ecrã para adicionar | Os tamanhos são precisos para os cálculos, e numa tabela é possível adicionar mais e fazer `JOIN`. |
-| Transações | As funções da `bd/` recebem a `ligacao`, e a `logica/` faz um só `commit()` (ou `rollback()` em caso de erro) | Uma operação que mexe em várias tabelas (sessão + alerta + robot + tarefa) grava tudo ou nada. Se o programa falhar a meio, a BD não fica inconsistente. |
-| Remover robots e tarefas | **Soft delete:** coluna `ativo`, e "remover" é marcar `ativo = 0`. Não se pode remover um robot `A Limpar` nem uma tarefa `Em Execução` | As chaves estrangeiras impedem apagar registos com histórico, e apagar o histórico mudaria os relatórios passados. Assim, o robot desaparece das listas e os relatórios continuam corretos. |
-| Tipos das colunas | `INTEGER` (ids), `REAL` (bateria, depósito, progresso, área), `TEXT` (nomes, estados, datas ISO) | Ver `bd/ligacao.py`. As regras que nunca podem falhar ficam na BD (`NOT NULL`, `CHECK`, `FOREIGN KEY`), e as listas de valores válidos ficam no `config.py`. |
-| Bateria crítica | 20% | Dá margem para o robot regressar à base. Com estes valores, as tarefas grandes geram interrupções na demo. |
-| Consumos | Por m² e por tipo de limpeza (tabela abaixo) | A Lavagem gasta mais bateria e enche menos o depósito do que a Aspiração. |
-| "Área que precisa de atenção" | Sem limpeza concluída há mais de `DIAS_SEM_LIMPEZA` (3) dias, ou nunca limpa | É um critério objetivo e fácil de calcular (data da última tarefa concluída por divisão). |
+| Decisão                               | O que escolhemos                                                                                                                        | Porquê                                                                                                                                                                                                         |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Interface e base de dados             | tkinter + ttk e SQLite                                                                                                                  | Vêm com o Python (nada para instalar, e a entrega em `.zip` funciona em qualquer PC). O SQLite não precisa de servidor e ensina SQL.                                                                           |
+| Arquitetura                           | 3 camadas: `gui/` → `logica/` → `bd/`, mais `modelos/` usado por todas                                                                  | Cada parte fica pequena e explicável. A lógica testa-se sem janelas, e só a camada `bd/` escreve SQL.                                                                                                          |
+| Classes ou funções                    | **Misto:** classes `Robot` e `Tarefa` (`modelos/`) e uma classe por ecrã na GUI; funções na `bd/` e na `logica/`                        | As regras de um só robot ou de uma só tarefa ficam junto dos dados (`robot.pode_fazer(...)`). O que coordena várias entidades (ex.: o algoritmo) fica em funções. Na GUI, as classes evitam variáveis globais. |
+| Transições da tarefa                  | Diagrama da Parte 1. `Em Execução → Pendente` (interrompida) e `→ Cancelada` permitidos. Estados finais: Concluída, Falhada, Cancelada  | Impede saltos ilógicos (ex.: Pendente → Concluída) e permite retomar tarefas interrompidas.                                                                                                                    |
+| Transições do robot                   | Diagrama da Parte 1. Depois de reparado, `Com Avaria → Estacionado`                                                                     | Depois da reparação, o robot fica pronto a receber tarefas.                                                                                                                                                    |
+| Fim de cada sessão de limpeza         | **Decisão revista (17/12):** o robot volta **sempre** à base e carrega (`A Limpar → A Regressar à Base → A Carregar → Estacionado`), mesmo que a tarefa tenha sido concluída | É mais simples (o algoritmo só tem um caminho no fim) e mais realista (os robots de limpeza verdadeiros voltam sempre à estação). Cada tarefa começa com o robot na Base, com 100% de bateria e 0% de depósito. |
+| Bateria acaba / depósito enche a meio | A tarefa volta a `Pendente` com o progresso guardado, e este ou outro robot retoma-a                                                    | Com "Falhada", as áreas grandes (ex.: lavar o Open Space) nunca ficariam limpas. O enunciado fala em fazer "pelo menos uma parte".                                                                             |
+| Trabalho feito aos bocados            | Tabela `sessoes` (um início e um fim por cada bocado)                                                                                   | Uma tarefa pode ter várias sessões, e as horas reais de cada robot não incluem o tempo a carregar.                                                                                                             |
+| Avaria a meio da tarefa               | Robot `Com Avaria` e tarefa `Falhada`                                                                                                   | Uma avaria é um problema real, ao contrário de falta de bateria, que é normal.                                                                                                                                 |
+| Como passa o tempo                    | Opção A: duração calculada (área × tipo × fração)                                                                                       | É simples e realista, dá durações coerentes nos relatórios e cumpre a valorização "Simulação de Consumo".                                                                                                      |
+| IDs                                   | Automáticos (`INTEGER PRIMARY KEY`), mostrados como `R001` / `T001`                                                                     | A BD garante que são únicos, e o formato é legível para o utilizador.                                                                                                                                          |
+| Divisões                              | Tabela `divisoes` com dados iniciais. Extra: ecrã para adicionar                                                                        | Os tamanhos são precisos para os cálculos, e numa tabela é possível adicionar mais e fazer `JOIN`.                                                                                                             |
+| Transações                            | As funções da `bd/` recebem a `ligacao`, e a `logica/` faz um só `commit()` (ou `rollback()` em caso de erro)                           | Uma operação que mexe em várias tabelas (sessão + alerta + robot + tarefa) grava tudo ou nada. Se o programa falhar a meio, a BD não fica inconsistente.                                                       |
+| Remover robots e tarefas              | **Soft delete:** coluna `ativo`, e "remover" é marcar `ativo = 0`. Não se pode remover um robot `A Limpar` nem uma tarefa `Em Execução` | As chaves estrangeiras impedem apagar registos com histórico, e apagar o histórico mudaria os relatórios passados. Assim, o robot desaparece das listas e os relatórios continuam corretos.                    |
+| Tipos das colunas                     | `INTEGER` (ids), `REAL` (bateria, depósito, progresso, área), `TEXT` (nomes, estados, datas ISO)                                        | Ver `bd/ligacao.py`. As regras que nunca podem falhar ficam na BD (`NOT NULL`, `CHECK`, `FOREIGN KEY`), e as listas de valores válidos ficam no `config.py`.                                                   |
+| Bateria crítica                       | 20%                                                                                                                                     | Dá margem para o robot regressar à base. Com estes valores, as tarefas grandes geram interrupções na demo.                                                                                                     |
+| Consumos                              | Por m² e por tipo de limpeza (tabela abaixo)                                                                                            | A Lavagem gasta mais bateria e enche menos o depósito do que a Aspiração.                                                                                                                                      |
+| "Área que precisa de atenção"         | Sem limpeza concluída há mais de `DIAS_SEM_LIMPEZA` (3) dias, ou nunca limpa                                                            | É um critério objetivo e fácil de calcular (data da última tarefa concluída por divisão).                                                                                                                      |
 
 ### Parâmetros da simulação
 
 **Divisões iniciais:**
 
-| Divisão | Área (m²) |
-|---|---:|
-| Receção | 40 |
-| Escritório A | 30 |
-| Escritório B | 30 |
-| Open Space | 120 |
-| Sala de Reuniões | 25 |
-| Cozinha | 20 |
-| WC | 15 |
-| Corredor | 50 |
+| Divisão          | Área (m²) |
+| ---------------- | --------: |
+| Receção          |        40 |
+| Escritório A     |        30 |
+| Escritório B     |        30 |
+| Open Space       |       120 |
+| Sala de Reuniões |        25 |
+| Cozinha          |        20 |
+| WC               |        15 |
+| Corredor         |        50 |
 
 **Custo por m², por tipo de limpeza:**
 
-| Tipo | Tempo (min/m²) | Bateria (%/m²) | Depósito (%/m²) |
-|---|---:|---:|---:|
-| Aspiração | 1.5 | 0.5 | 0.6 |
-| Lavagem | 2.0 | 0.7 | 0.2 |
+| Tipo      | Tempo (min/m²) | Bateria (%/m²) | Depósito (%/m²) |
+| --------- | -------------: | -------------: | --------------: |
+| Aspiração |            1.5 |            0.5 |             0.6 |
+| Lavagem   |            2.0 |            0.7 |             0.2 |
 
 Exemplo: aspirar a Receção (40 m²) demora 60 min, gasta 20% de bateria e enche 24% do depósito.
 
 **Limiares (constantes em `config.py`):**
+
 - `BATERIA_CRITICA = 20`: o robot pára de limpar ao chegar aqui e regressa à base. Só aceita tarefas se tiver **mais** do que isto.
 - `DEPOSITO_CHEIO = 100`: ao chegar aqui, o robot regressa à base. Só aceita tarefas se tiver **menos** do que isto.
 - `DIAS_SEM_LIMPEZA = 3`: uma área sem limpeza concluída há mais de 3 dias "precisa de atenção".
