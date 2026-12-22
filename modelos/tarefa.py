@@ -47,3 +47,28 @@ class Tarefa:
         continua guardado na BD para os relatórios.
         """
         return self.estado != "Em Execução"
+
+    def pode_mudar_para(self, novo_estado):
+        """
+        Devolve True se a tarefa pode passar do estado atual para novo_estado
+        (ver config.TRANSICOES_TAREFA). Uma tarefa removida nunca pode mudar.
+        """
+        return (
+            self.ativo == 1
+            and novo_estado in config.TRANSICOES_TAREFA[self.estado]
+        )
+
+    def mudar_estado(self, novo_estado):
+        """
+        Muda o estado da tarefa, se a transição for permitida
+        (ver config.TRANSICOES_TAREFA).
+
+        Lança ValueError (e o estado fica igual) se a tarefa tiver sido
+        removida ou se a transição não for permitida.
+        """
+        if not self.pode_mudar_para(novo_estado):
+            raise ValueError(
+                f"Não é possível passar de '{self.estado}' para '{novo_estado}'."
+            )
+
+        self.estado = novo_estado
