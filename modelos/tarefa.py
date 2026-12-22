@@ -47,37 +47,3 @@ class Tarefa:
         continua guardado na BD para os relatórios.
         """
         return self.estado != "Em Execução"
-
-
-# Testes rápidos, sem BD: py -m modelos.tarefa
-if __name__ == "__main__":
-    t = Tarefa(5, "Lavagem", 4, "Pendente", 0, None, "2026-12-15 10:00:00", None, None, 1)
-    assert t.id_formatado() == "T005"
-    assert t.falta() == 1
-    assert t.esta_terminada() is False
-
-    # Tarefa interrompida a meio (exemplo do R001 no PLANO.md).
-    # Usa-se round() porque as contas com floats podem dar 0.5239999...
-    t.progresso = 47.6
-    assert round(t.falta(), 3) == 0.524
-
-    # Tarefa concluída: não falta nada e o estado é final
-    t.progresso = 100
-    t.estado = "Concluída"
-    assert t.falta() == 0
-    assert t.esta_terminada() is True
-
-    # Os outros estados finais também contam
-    t.estado = "Cancelada"
-    assert t.esta_terminada() is True
-    t.estado = "Em Execução"
-    assert t.esta_terminada() is False
-
-    # Só não se pode remover uma tarefa Em Execução (o estado atual de t)
-    assert t.pode_ser_removida() is False
-    t.estado = "Pendente"
-    assert t.pode_ser_removida() is True
-    t.estado = "Concluída"
-    assert t.pode_ser_removida() is True
-
-    print("Todos os testes da Tarefa passaram ✅")

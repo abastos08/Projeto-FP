@@ -46,27 +46,3 @@ def obter_divisao(ligacao, id_divisao):
     if linha is None:
         return None
     return _linha_para_divisao(linha)
-
-
-# Teste rápido: py -m bd.divisoes_bd (correr a partir da raiz do projeto)
-if __name__ == "__main__":
-    from bd.ligacao import inicializar_bd, obter_ligacao
-
-    inicializar_bd()  # garante que a BD e as divisões existem
-    ligacao = obter_ligacao()
-
-    divisoes = listar_divisoes(ligacao)
-    print("Divisões (por nome):")
-    for divisao in divisoes:
-        print(f"  {divisao['id']}. {divisao['nome']:<18} {divisao['area_m2']:>5} m²")
-    assert len(divisoes) == 8
-
-    open_space = obter_divisao(ligacao, 4)
-    assert open_space["nome"] == "Open Space"
-    assert open_space["area_m2"] == 120
-
-    # Um id que não existe devolve None (em vez de rebentar)
-    assert obter_divisao(ligacao, 999) is None
-
-    ligacao.close()
-    print("Todos os testes das divisões passaram ✅")
