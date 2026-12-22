@@ -6,9 +6,11 @@ abre a ligação, faz commit se tudo correr bem ou rollback se houver erro,
 e fecha sempre a ligação. Não tem SQL (isso fica em 'bd/') nem tkinter.
 """
 
+import datetime
+
 import config
 from bd.ligacao import obter_ligacao
-from bd import robots_bd
+from bd import robots_bd, tarefas_bd, alertas_bd
 
 
 def adicionar_robot(modelo):
@@ -165,6 +167,60 @@ def reparar_robot(id_robot):
         robot.bateria = config.BATERIA_MAXIMA
         robot.deposito = config.DEPOSITO_VAZIO
         robots_bd.atualizar_robot(ligacao, robot)
+        ligacao.commit()
+    except Exception:
+        # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
+        ligacao.rollback()
+        raise
+    finally:
+        ligacao.close()
+
+
+def marcar_avaria(id_robot, descricao=None):
+    """
+    Marca um robot como avariado (decisão da dupla, ver PLANO.md):
+      - o robot passa a 'Com Avaria' e fica onde estava, até ser reparado;
+      - se tiver uma tarefa 'Em Execução', ela passa a 'Falhada', com a
+        data_fim preenchida (para os relatórios saberem quando falhou);
+      - grava-se sempre um alerta 'Avaria' (para o mapa de alertas).
+    Tudo é gravado na mesma transação: ou fica tudo gravado, ou nada.
+
+    Parâmetros:
+        id_robot (int): o id do robot a marcar como avariado
+        descricao (str): descrição opcional da avaria (ex.: "roda presa")
+
+    Lança:
+        ValueError: se o robot não existir, se tiver sido removido
+                    ou se já estiver 'Com Avaria'
+    """
+    ligacao = obter_ligacao()
+    try:
+        # 1. Carregar: o robot e a tarefa que ele está a fazer (pode não haver),
+        #    com a mesma ligação que vai gravar
+        robot = robots_bd.obter_robot(ligacao, id_robot)
+        tarefa_atual = tarefas_bd.obter_tarefa_em_execucao(ligacao, id_robot)
+
+        # 2. Validar antes de alterar seja o que for
+        if robot is None:
+            raise ValueError(f"Não existe nenhum robot com id {id_robot}")
+        elif not robot.ativo:
+            raise ValueError("Este robot já foi removido.")
+        elif robot.estado == "Com Avaria":
+            raise ValueError("Este robot já está marcado como avariado.")
+
+        # 3. Alterar os objetos com os métodos das classes (validam as transições).
+        #    A mesma hora serve para a data_fim da tarefa e para o alerta.
+        agora = datetime.datetime.now().strftime(config.FORMATO_DATA)
+        if tarefa_atual is not None:
+            tarefa_atual.mudar_estado("Falhada")
+            tarefa_atual.data_fim = agora
+        robot.mudar_estado("Com Avaria")
+
+        # 4. Gravar tudo e confirmar de uma vez (tudo ou nada)
+        if tarefa_atual is not None:
+            tarefas_bd.atualizar_tarefa(ligacao, tarefa_atual)
+        robots_bd.atualizar_robot(ligacao, robot)
+        alertas_bd.inserir_alerta(ligacao, id_robot, "Avaria", agora, descricao)
         ligacao.commit()
     except Exception:
         # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.

@@ -83,6 +83,20 @@ def obter_tarefa(ligacao, id_tarefa):
     return _linha_para_tarefa(linha)
 
 
+def obter_tarefa_em_execucao(ligacao, id_robot):
+    """
+    Devolve a tarefa que está 'Em Execução' neste robot, ou None se não houver.
+    """
+    cursor = ligacao.execute(
+        "SELECT * FROM tarefas WHERE id_robot = ? AND estado = ? AND ativo = 1",
+        (id_robot, "Em Execução"),
+    )
+    linha = cursor.fetchone()
+    if linha is None:
+        return None
+    return _linha_para_tarefa(linha)
+
+
 def atualizar_tarefa(ligacao, tarefa):
     """
     Grava na BD o estado, o progresso, o robot e as datas de início/fim da tarefa.

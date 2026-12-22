@@ -69,7 +69,7 @@ def criar_tabelas(ligacao):
             id_robot      INTEGER REFERENCES robots(id),   -- robot atual (NULL se Pendente)
             data_criacao  TEXT    NOT NULL,
             data_inicio   TEXT,                            -- início da 1.ª sessão
-            data_fim      TEXT,                            -- preenchida quando Concluída
+            data_fim      TEXT,                            -- preenchida quando Concluída ou Falhada
             ativo         INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1))  -- 0 = removida
         );
 

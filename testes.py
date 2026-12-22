@@ -530,6 +530,60 @@ def testar_logica_robots():
     print("  ✅ logica/robots.py")
 
 
+def testar_marcar_avaria():
+    """Marcar avaria: robot Com Avaria, tarefa em curso Falhada e alerta gravado."""
+    bd_nova()
+    id_parado = robots.adicionar_robot("Aspirador")
+    id_a_limpar = robots.adicionar_robot("Híbrido")
+
+    # 1. Um robot Estacionado (sem tarefa) fica Com Avaria
+    robots.marcar_avaria(id_parado)
+    assert robots.obter_robot(id_parado).estado == "Com Avaria"
+
+    # 2. Um robot a limpar fica Com Avaria, e a tarefa dele fica Falhada,
+    #    com a data_fim preenchida (decisão da dupla, ver PLANO.md)
+    id_tarefa = tarefas.criar_tarefa("Lavagem", 4)
+    tarefas.atribuir_tarefa(id_tarefa, id_a_limpar)
+    assert robots.obter_robot(id_a_limpar).estado == "A Limpar"
+    robots.marcar_avaria(id_a_limpar, "roda presa")
+    assert robots.obter_robot(id_a_limpar).estado == "Com Avaria"
+    ligacao = obter_ligacao()
+    try:
+        t = tarefas_bd.obter_tarefa(ligacao, id_tarefa)
+        # Intervalo muito largo, para apanhar os alertas seja qual for o dia de hoje
+        alertas = alertas_bd.listar_alertas(ligacao, "2000-01-01", "2100-12-31")
+    finally:
+        ligacao.close()
+    assert t.estado == "Falhada"
+    assert t.data_fim is not None
+
+    # 3. Ficaram gravados 2 alertas 'Avaria' (vêm ordenados por robot):
+    #    o 1.º sem descrição e o 2.º com a descrição que passámos
+    assert len(alertas) == 2
+    assert alertas[0]["id_robot"] == id_parado
+    assert alertas[0]["tipo"] == "Avaria"
+    assert alertas[0]["descricao"] is None
+    assert alertas[1]["id_robot"] == id_a_limpar
+    assert alertas[1]["tipo"] == "Avaria"
+    assert alertas[1]["descricao"] == "roda presa"
+    # A data do alerta é a mesma da data_fim da tarefa (a mesma variável 'agora')
+    assert alertas[1]["data_hora"] == t.data_fim
+
+    # 4. ValueError se já estiver avariado, se tiver sido removido ou se não existir
+    assert deu_value_error(robots.marcar_avaria, id_parado)      # já avariado
+    id_removido = robots.adicionar_robot("Lavador de Chão")
+    robots.remover_robot(id_removido)
+    assert deu_value_error(robots.marcar_avaria, id_removido)    # removido
+    assert deu_value_error(robots.marcar_avaria, 999)            # não existe
+
+    # 5. Depois da avaria, a reparação funciona e o robot volta a estar disponível
+    robots.reparar_robot(id_a_limpar)
+    r = robots.obter_robot(id_a_limpar)
+    assert r.estado == "Estacionado"
+    assert r.esta_disponivel()
+    print("  ✅ logica/robots.py: marcar_avaria")
+
+
 def testar_logica_tarefas():
     """Regras das tarefas: criar."""
     bd_nova()
@@ -568,6 +622,7 @@ def correr_todos():
     testar_alertas_bd()
     testar_sessoes_bd()
     testar_logica_robots()
+    testar_marcar_avaria()
     testar_logica_tarefas()
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
