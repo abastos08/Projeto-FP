@@ -67,6 +67,18 @@ TRANSICOES_ROBOT = {
     "Com Avaria":         ["Estacionado"],
 }
 
+# Máquina de estados da tarefa (ver o diagrama no PLANO.md), com a mesma ideia
+# do TRANSICOES_ROBOT. "Em Execução" pode voltar a "Pendente" quando o robot é
+# interrompido (fica com o progresso guardado). Os estados finais têm uma lista
+# vazia: a tarefa já não sai deles.
+TRANSICOES_TAREFA = {
+    "Pendente":    ["Em Execução", "Cancelada"],
+    "Em Execução": ["Pendente", "Concluída", "Falhada", "Cancelada"],
+    "Concluída":   [],
+    "Cancelada":   [],
+    "Falhada":     [],
+}
+
 # ---------------------------------------------------------------------------
 # Tipos de alerta guardados na tabela 'alertas'.
 # ---------------------------------------------------------------------------
