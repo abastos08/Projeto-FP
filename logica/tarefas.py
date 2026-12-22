@@ -13,6 +13,7 @@ import datetime
 from bd.ligacao import obter_ligacao
 from bd import tarefas_bd
 from bd import divisoes_bd
+from bd import robots_bd
 
 
 def criar_tarefa(tipo, id_divisao):
@@ -89,6 +90,69 @@ def remover_tarefa(id_tarefa):
             raise ValueError("A tarefa está em execução e não pode ser removida.")
 
         tarefas_bd.remover_tarefa(ligacao, id_tarefa)
+        ligacao.commit()
+    except Exception:
+        # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
+        ligacao.rollback()
+        raise
+    finally:
+        # Corre sempre, com ou sem erro, para nunca deixar a ligação aberta.
+        ligacao.close()
+
+
+def atribuir_tarefa(id_tarefa, id_robot):
+    """
+    Atribui uma tarefa Pendente a um robot disponível e inicia-a:
+    a tarefa passa a 'Em Execução' e o robot a 'A Limpar'.
+
+    O trabalho em si (gastar bateria, gravar a sessão, concluir ou
+    interromper) fica para o algoritmo trabalhar().
+
+    Parâmetros:
+        id_tarefa (int): o id da tarefa a iniciar
+        id_robot (int): o id do robot que a vai fazer
+
+    Lança:
+        ValueError: se a tarefa ou o robot não existirem ou tiverem sido
+                    removidos, se a tarefa não estiver Pendente, se o modelo
+                    não fizer este tipo de limpeza ou se o robot não estiver
+                    disponível (ocupado, avariado, bateria ou depósito)
+    """
+    ligacao = obter_ligacao()
+    try:
+        # 1. Carregar: ler os dois da BD, com a mesma ligação que vai gravar
+        tarefa = tarefas_bd.obter_tarefa(ligacao, id_tarefa)
+        robot = robots_bd.obter_robot(ligacao, id_robot)
+
+        # 2. Validar TUDO antes de alterar seja o que for
+        if tarefa is None or not tarefa.ativo:
+            raise ValueError(f"Não existe nenhuma tarefa ativa com id {id_tarefa}")
+        if robot is None or not robot.ativo:
+            raise ValueError(f"Não existe nenhum robot ativo com id {id_robot}")
+        if not tarefa.pode_mudar_para("Em Execução"):
+            raise ValueError(
+                f"A tarefa está '{tarefa.estado}': só se podem iniciar tarefas Pendentes."
+            )
+        if not robot.pode_fazer(tarefa.tipo):
+            raise ValueError(f"Um {robot.modelo} não faz {tarefa.tipo}.")
+        if not robot.esta_disponivel():
+            raise ValueError(
+                f"O robot {robot.id_formatado()} não está disponível "
+                f"(estado: {robot.estado}, bateria: {robot.bateria:.0f}%, "
+                f"depósito: {robot.deposito:.0f}%)."
+            )
+
+        # 3. Alterar, com os métodos das classes (que voltam a validar as transições)
+        tarefa.mudar_estado("Em Execução")
+        tarefa.id_robot = robot.id
+        # Só na 1.ª vez: se a tarefa for retomada, fica a data em que começou
+        if tarefa.data_inicio is None:
+            tarefa.data_inicio = datetime.datetime.now().strftime(config.FORMATO_DATA)
+        robot.mudar_estado("A Limpar")
+
+        # 4. Gravar as duas e confirmar de uma vez (tudo ou nada)
+        tarefas_bd.atualizar_tarefa(ligacao, tarefa)
+        robots_bd.atualizar_robot(ligacao, robot)
         ligacao.commit()
     except Exception:
         # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
