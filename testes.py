@@ -23,7 +23,7 @@ CAMINHO_BD_TESTES = os.path.join(config.PASTA_PROJETO, "testes.db")
 config.CAMINHO_BD = CAMINHO_BD_TESTES
 
 from bd.ligacao import inicializar_bd, obter_ligacao
-from bd import robots_bd, tarefas_bd, divisoes_bd, alertas_bd
+from bd import robots_bd, tarefas_bd, divisoes_bd, alertas_bd, sessoes_bd
 from modelos.robot import Robot
 from modelos.tarefa import Tarefa
 from logica import robots, tarefas
@@ -407,6 +407,64 @@ def testar_alertas_bd():
     print("  ✅ bd/alertas_bd.py")
 
 
+def testar_sessoes_bd():
+    """Funções SQL das sessões (exemplo do R001 no PLANO.md + armadilha das datas)."""
+    bd_nova()
+    ligacao = obter_ligacao()
+    try:
+        # As sessões precisam de um robot e de uma tarefa que existam (chaves estrangeiras)
+        r1 = robots_bd.inserir_robot(ligacao, "Aspirador")
+        r2 = robots_bd.inserir_robot(ligacao, "Híbrido")
+        t1 = tarefas_bd.inserir_tarefa(ligacao, "Aspiração", 4, "2026-12-15 09:00:00")
+
+        # Inserir: as 2 sessões do exemplo do R001 (a tarefa foi feita aos bocados)
+        id_s = sessoes_bd.inserir_sessao(ligacao, t1, r1, "2026-12-15 10:00:00", "2026-12-15 11:54:00", 47.6)
+        sessoes_bd.inserir_sessao(ligacao, t1, r1, "2026-12-15 14:00:00", "2026-12-15 16:06:00", 52.4)
+        sessoes_bd.inserir_sessao(ligacao, t1, r2, "2026-12-16 18:00:00", "2026-12-16 19:00:00", 10)   # último dia, ao fim da tarde
+        sessoes_bd.inserir_sessao(ligacao, t1, r1, "2026-12-14 23:00:00", "2026-12-15 00:30:00", 10)   # começou antes do intervalo
+        sessoes_bd.inserir_sessao(ligacao, t1, r1, "2026-12-17 00:00:00", "2026-12-17 01:00:00", 10)   # depois do intervalo
+        assert isinstance(id_s, int)
+
+        sessoes = sessoes_bd.listar_sessoes(ligacao, "2026-12-15", "2026-12-16")
+
+        # Só as 3 que COMEÇARAM no intervalo, e a do último dia às 18:00 tem de entrar
+        assert len(sessoes) == 3
+
+        # Ordenadas por robot e, dentro de cada robot, por início
+        ordem = [(sessao["id_robot"], sessao["inicio"]) for sessao in sessoes]
+        assert ordem == [
+            (r1, "2026-12-15 10:00:00"),
+            (r1, "2026-12-15 14:00:00"),
+            (r2, "2026-12-16 18:00:00"),
+        ]
+
+        # Devolve dicionários com os dados certos; as duas do R001 somam 100%
+        assert sessoes[0]["percentagem_feita"] == 47.6
+        assert sessoes[0]["percentagem_feita"] + sessoes[1]["percentagem_feita"] == 100
+
+        # Intervalo sem sessões: lista vazia (não é um erro)
+        assert sessoes_bd.listar_sessoes(ligacao, "2025-01-01", "2025-01-31") == []
+
+        # A BD recusa uma percentagem fora de 0..100 (CHECK na tabela)
+        deu_erro = False
+        try:
+            sessoes_bd.inserir_sessao(ligacao, t1, r1, "2026-12-15 10:00:00", "2026-12-15 11:00:00", 150)
+        except sqlite3.IntegrityError:
+            deu_erro = True
+        assert deu_erro, "a BD devia recusar percentagem_feita = 150"
+
+        # Chave estrangeira: uma tarefa que não existe é recusada pela BD
+        deu_erro = False
+        try:
+            sessoes_bd.inserir_sessao(ligacao, 999, r1, "2026-12-15 10:00:00", "2026-12-15 11:00:00", 10)
+        except sqlite3.IntegrityError:
+            deu_erro = True
+        assert deu_erro, "a BD devia recusar a tarefa 999"
+    finally:
+        ligacao.close()
+    print("  ✅ bd/sessoes_bd.py")
+
+
 # ---------------------------------------------------------------------------
 # logica/ (regras e validações; cada função abre e fecha a sua ligação)
 # ---------------------------------------------------------------------------
@@ -508,6 +566,7 @@ def correr_todos():
     testar_robots_bd()
     testar_tarefas_bd()
     testar_alertas_bd()
+    testar_sessoes_bd()
     testar_logica_robots()
     testar_logica_tarefas()
 
