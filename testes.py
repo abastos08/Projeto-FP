@@ -91,6 +91,18 @@ def testar_config():
             assert seguinte in config.ESTADOS_ROBOT, f"'{seguinte}' não existe"
         assert estado not in seguintes, f"'{estado}' não pode ir para si próprio"
 
+    # O mesmo para as tarefas: todos os estados têm entrada, sem gralhas
+    for estado in config.ESTADOS_TAREFA:
+        assert estado in config.TRANSICOES_TAREFA, f"'{estado}' não tem transições"
+    for estado, seguintes in config.TRANSICOES_TAREFA.items():
+        for seguinte in seguintes:
+            assert seguinte in config.ESTADOS_TAREFA, f"'{seguinte}' não existe"
+        assert estado not in seguintes, f"'{estado}' não pode ir para si próprio"
+
+    # Os estados finais não vão para lado nenhum
+    for estado in config.ESTADOS_FINAIS_TAREFA:
+        assert config.TRANSICOES_TAREFA[estado] == [], f"'{estado}' devia ser final"
+
     # Cada modelo tem compatibilidades, e só com tipos de limpeza que existem
     for modelo in config.MODELOS:
         assert modelo in config.COMPATIBILIDADE, f"'{modelo}' sem compatibilidade"
@@ -199,6 +211,30 @@ def testar_modelo_tarefa():
     assert t.pode_ser_removida() is True
     t.estado = "Concluída"
     assert t.pode_ser_removida() is True
+
+    # Transições: uma tarefa nova, para não depender do que a t sofreu acima
+    t2 = Tarefa(6, "Aspiração", 1, "Pendente", 0, None, "2026-12-15 10:00:00", None, None, 1)
+    assert t2.pode_mudar_para("Em Execução") is True
+    assert t2.pode_mudar_para("Concluída") is False   # Pendente não salta para Concluída
+
+    # Mudança proibida: dá ValueError e o estado fica igual
+    assert deu_value_error(t2.mudar_estado, "Concluída")
+    assert t2.estado == "Pendente"
+
+    # Interrompida e retomada: Em Execução pode voltar a Pendente
+    t2.mudar_estado("Em Execução")
+    t2.mudar_estado("Pendente")
+    t2.mudar_estado("Em Execução")
+    t2.mudar_estado("Concluída")
+    assert t2.estado == "Concluída"
+
+    # Estado final: já não sai de lá (lista vazia, e não KeyError)
+    assert t2.pode_mudar_para("Pendente") is False
+    assert deu_value_error(t2.mudar_estado, "Pendente")
+
+    # Uma tarefa removida nunca pode mudar (responde False, não rebenta)
+    t3 = Tarefa(7, "Lavagem", 4, "Pendente", 0, None, "2026-12-15 10:00:00", None, None, 0)
+    assert t3.pode_mudar_para("Em Execução") is False
     print("  ✅ modelos/tarefa.py")
 
 
