@@ -21,7 +21,7 @@ class Tarefa:
     id_robot: int        # robot que a está a fazer; None quando está Pendente
     data_criacao: str    # datas em texto ISO: "2026-12-15 14:30:00"
     data_inicio: str     # None até a 1.ª sessão começar
-    data_fim: str        # None até ficar Concluída
+    data_fim: str        # None até ficar Concluída ou Falhada
     ativo: int           # 1 = ativa, 0 = removida (soft delete)
 
     def id_formatado(self):

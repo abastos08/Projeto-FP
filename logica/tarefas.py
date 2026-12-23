@@ -37,7 +37,8 @@ def criar_tarefa(tipo, id_divisao):
     # Validar antes de abrir a ligação: se o tipo é inválido,
     # não vale a pena mexer na BD.
     if tipo not in config.TIPOS_LIMPEZA:
-        raise ValueError(f"Tipo de limpeza inválido. Tente: {', '.join(config.TIPOS_LIMPEZA)}")
+        tipos_validos = ", ".join(config.TIPOS_LIMPEZA)
+        raise ValueError(f"Tipo de limpeza inválido. Tente: {tipos_validos}")
 
     ligacao = obter_ligacao()
     try:
@@ -63,6 +64,7 @@ def criar_tarefa(tipo, id_divisao):
 
     # Só chega aqui se não houve erro, por isso id_tarefa tem sempre valor.
     return id_tarefa
+
 
 def remover_tarefa(id_tarefa):
     """
