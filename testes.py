@@ -178,6 +178,41 @@ def testar_modelo_robot():
     # Um robot removido nunca pode mudar (responde False, não rebenta)
     r2.ativo = 0
     assert r2.pode_mudar_para("A Limpar") is False
+
+    # carregar_e_esvaziar: Estacionado na Cozinha, com 30% e 70%
+    # -> fica Estacionado, na Base, com a bateria cheia e o depósito vazio
+    r3 = Robot(3, "Híbrido", "Estacionado", 30, 70, "Cozinha", 1)
+    r3.carregar_e_esvaziar()
+    assert r3.estado == "Estacionado"
+    assert r3.localizacao == config.LOCAL_BASE
+    assert r3.bateria == config.BATERIA_MAXIMA
+    assert r3.deposito == config.DEPOSITO_VAZIO
+
+    # carregar_e_esvaziar: A Regressar à Base (o caso do trabalhar()) também funciona
+    r4 = Robot(4, "Híbrido", "A Regressar à Base", 20, 50, "Open Space", 1)
+    r4.carregar_e_esvaziar()
+    assert r4.estado == "Estacionado"
+    assert r4.bateria == config.BATERIA_MAXIMA
+
+    # carregar_e_esvaziar: A Limpar, Com Avaria e removido (mesmo já A Carregar)
+    # dão ValueError, e o robot fica igual. O deu_value_error não serve aqui,
+    # porque o método não recebe argumentos; por isso o try/except é escrito à mão.
+    casos_proibidos = [
+        Robot(5, "Híbrido", "A Limpar", 30, 70, "Cozinha", 1),
+        Robot(6, "Híbrido", "Com Avaria", 30, 70, "Cozinha", 1),
+        Robot(7, "Híbrido", "A Carregar", 30, 70, "Base", 0),   # removido
+    ]
+    for r5 in casos_proibidos:
+        estado_antes = r5.estado
+        deu_erro = False
+        try:
+            r5.carregar_e_esvaziar()
+        except ValueError:
+            deu_erro = True
+        assert deu_erro
+        assert r5.estado == estado_antes      # nada mudou
+        assert r5.bateria == 30
+        assert r5.deposito == 70
     print("  ✅ modelos/robot.py")
 
 

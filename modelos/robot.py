@@ -76,3 +76,43 @@ class Robot:
             )
 
         self.estado = novo_estado
+
+    def carregar_e_esvaziar(self):
+        """
+        Leva o robot à base, carrega a bateria e esvazia o depósito
+        (decisão da dupla, ver PLANO.md). Na nossa simulação isto é
+        instantâneo, por isso o robot faz o caminho todo de uma vez:
+            (Estacionado ou A Regressar à Base) -> A Carregar -> Estacionado
+
+        Serve para o botão "Carregar" da GUI (robot Estacionado) e para o
+        trabalhar() no fim de cada sessão (robot A Regressar à Base).
+        Se o robot já estiver 'A Carregar', salta o primeiro passo.
+
+        Lança ValueError (e o robot fica igual) se o robot tiver sido
+        removido ou se não puder ir carregar (ex.: 'A Limpar', 'Com Avaria').
+        """
+        # 1. Validar TUDO antes de mexer em qualquer valor: se falhar, o robot
+        #    fica como estava.
+        #    O ativo é verificado à parte porque o if de baixo salta a validação
+        #    quando o robot já está 'A Carregar' (e aí o removido passava).
+        if self.ativo != 1:
+            raise ValueError(
+                f"O robot {self.id_formatado()} foi removido e não pode ir carregar."
+            )
+        # Máquina de estados (config.TRANSICOES_ROBOT). Um robot já
+        # 'A Carregar' não precisa de passar para 'A Carregar'.
+        if self.estado != "A Carregar":
+            if not self.pode_mudar_para("A Carregar"):
+                raise ValueError(
+                    f"O robot {self.id_formatado()} não pode ir carregar "
+                    f"(estado: '{self.estado}')."
+                )
+            self.mudar_estado("A Carregar")
+
+        # 2. Na base: bateria cheia e depósito vazio
+        self.localizacao = config.LOCAL_BASE
+        self.bateria = config.BATERIA_MAXIMA
+        self.deposito = config.DEPOSITO_VAZIO
+
+        # 3. Pronto a receber tarefas ('A Carregar -> Estacionado' é sempre permitido)
+        self.mudar_estado("Estacionado")
