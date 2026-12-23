@@ -619,6 +619,52 @@ def testar_marcar_avaria():
     print("  ✅ logica/robots.py: marcar_avaria")
 
 
+def testar_carregar_robot():
+    """Carregar manualmente: o robot fica na Base, cheio, vazio e Estacionado (gravado na BD)."""
+    bd_nova()
+    id_cansado = robots.adicionar_robot("Híbrido")
+    id_a_limpar = robots.adicionar_robot("Aspirador")
+
+    # Preparar: um robot Estacionado na Cozinha, com pouca bateria e o depósito quase cheio
+    ligacao = obter_ligacao()
+    try:
+        r = robots_bd.obter_robot(ligacao, id_cansado)
+        r.localizacao = "Cozinha"
+        r.bateria = 30
+        r.deposito = 70
+        robots_bd.atualizar_robot(ligacao, r)
+        ligacao.commit()
+    finally:
+        ligacao.close()
+
+    # 1. Caso normal. O robot é lido OUTRA VEZ da BD: é isso que prova que
+    #    a função gravou (e não só mudou o objeto em memória).
+    robots.carregar_robot(id_cansado)
+    r = robots.obter_robot(id_cansado)
+    assert r.estado == "Estacionado"
+    assert r.localizacao == config.LOCAL_BASE
+    assert r.bateria == config.BATERIA_MAXIMA
+    assert r.deposito == config.DEPOSITO_VAZIO
+
+    # 2. Um robot A Limpar não pode ir carregar, e a BD fica igual
+    por_robot_em(id_a_limpar, "A Limpar", "Receção")
+    assert deu_value_error(robots.carregar_robot, id_a_limpar)
+    r = robots.obter_robot(id_a_limpar)
+    assert r.estado == "A Limpar"
+    assert r.localizacao == "Receção"
+
+    # 3. Um robot Com Avaria também não (tem de ser reparado primeiro)
+    por_robot_em(id_a_limpar, "Com Avaria")
+    assert deu_value_error(robots.carregar_robot, id_a_limpar)
+    assert robots.obter_robot(id_a_limpar).estado == "Com Avaria"
+
+    # 4. Removido e inexistente
+    robots.remover_robot(id_cansado)
+    assert deu_value_error(robots.carregar_robot, id_cansado)
+    assert deu_value_error(robots.carregar_robot, 999)
+    print("  ✅ logica/robots.py: carregar_robot")
+
+
 def testar_logica_tarefas():
     """Regras das tarefas: criar."""
     bd_nova()
@@ -658,6 +704,7 @@ def correr_todos():
     testar_sessoes_bd()
     testar_logica_robots()
     testar_marcar_avaria()
+    testar_carregar_robot()
     testar_logica_tarefas()
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem

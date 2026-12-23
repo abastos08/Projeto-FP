@@ -228,3 +228,40 @@ def marcar_avaria(id_robot, descricao=None):
         raise
     finally:
         ligacao.close()
+
+
+def carregar_robot(id_robot):
+    """
+    Carrega um robot manualmente (botão "Carregar" da GUI): leva-o à Base,
+    enche a bateria, esvazia o depósito e deixa-o 'Estacionado', pronto a
+    receber tarefas (Estacionado -> A Carregar -> Estacionado, ver PLANO.md).
+
+    A regra de quem pode ir carregar está no método carregar_e_esvaziar()
+    da classe Robot (máquina de estados): aqui só se carrega, valida e grava.
+
+    Parâmetros:
+        id_robot (int): o id do robot a carregar
+
+    Lança:
+        ValueError: se o robot não existir, se tiver sido removido
+                    ou se não puder ir carregar (ex.: 'A Limpar', 'Com Avaria')
+    """
+    ligacao = obter_ligacao()
+    try:
+        # Carregar e validar com a MESMA ligação que vai gravar (tudo ou nada).
+        robot = robots_bd.obter_robot(ligacao, id_robot)
+        if robot is None:
+            raise ValueError(f"Não existe nenhum robot com id {id_robot}")
+        elif not robot.ativo:
+            raise ValueError("Este robot já foi removido.")
+
+        # Alterar o objeto e só depois gravá-lo (carregar -> alterar -> gravar)
+        robot.carregar_e_esvaziar()
+        robots_bd.atualizar_robot(ligacao, robot)
+        ligacao.commit()
+    except Exception:
+        # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
+        ligacao.rollback()
+        raise
+    finally:
+        ligacao.close()
