@@ -102,6 +102,42 @@ def remover_tarefa(id_tarefa):
         ligacao.close()
 
 
+def listar_tarefas():
+    """
+    Devolve todas as tarefas ativas (as removidas não aparecem),
+    ordenadas por data/hora de criação, como pede o enunciado.
+
+    Devolve:
+        list: lista de objetos Tarefa, da mais antiga para a mais recente.
+              Se não houver tarefas, devolve uma lista vazia (não é um erro).
+    """
+    ligacao = obter_ligacao()
+    try:
+        # A ordenação é feita no SQL (ORDER BY), dentro da bd/.
+        lista_tarefas = tarefas_bd.listar_tarefas(ligacao)
+    finally:
+        # Só é uma leitura: não há nada para commit nem rollback,
+        # basta garantir que a ligação fecha.
+        ligacao.close()
+    return lista_tarefas
+
+
+def listar_divisoes():
+    """
+    Devolve as divisões predefinidas da empresa, ordenadas por nome.
+    Serve para preencher a lista de divisões no ecrã de tarefas.
+
+    Devolve:
+        list: lista de dicionários {"id", "nome", "area_m2"}.
+    """
+    ligacao = obter_ligacao()
+    try:
+        lista_divisoes = divisoes_bd.listar_divisoes(ligacao)
+    finally:
+        ligacao.close()
+    return lista_divisoes
+
+
 def atribuir_tarefa(id_tarefa, id_robot):
     """
     Atribui uma tarefa Pendente a um robot disponível e inicia-a:

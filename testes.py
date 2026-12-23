@@ -74,6 +74,32 @@ def por_robot_em(id_robot, estado, localizacao=None):
         ligacao.close()
 
 
+def por_bateria_e_deposito(id_robot, bateria, deposito):
+    """
+    Muda a bateria e o depósito de um robot diretamente na BD,
+    para preparar um teste (ex.: um robot com a bateria no nível crítico).
+    """
+    ligacao = obter_ligacao()
+    try:
+        robot = robots_bd.obter_robot(ligacao, id_robot)
+        robot.bateria = bateria
+        robot.deposito = deposito
+        robots_bd.atualizar_robot(ligacao, robot)
+        ligacao.commit()
+    finally:
+        ligacao.close()
+
+
+def ler_tarefa(id_tarefa):
+    """Lê uma tarefa da BD (também as removidas), para confirmar o que ficou gravado."""
+    ligacao = obter_ligacao()
+    try:
+        tarefa = tarefas_bd.obter_tarefa(ligacao, id_tarefa)
+    finally:
+        ligacao.close()
+    return tarefa
+
+
 # ---------------------------------------------------------------------------
 # config.py
 # ---------------------------------------------------------------------------
@@ -687,6 +713,123 @@ def testar_logica_tarefas():
     print("  ✅ logica/tarefas.py")
 
 
+def testar_listar_tarefas_e_divisoes():
+    """Listar tarefas (ordenadas por data, sem as removidas) e listar divisões."""
+    bd_nova()
+
+    # 1. Sem tarefas, devolve uma lista vazia (e não um erro)
+    assert tarefas.listar_tarefas() == []
+
+    # 2. Gravar de propósito a mais RECENTE primeiro: se a lista viesse pela
+    #    ordem de inserção (id), o teste falhava. Assim prova-se o ORDER BY.
+    ligacao = obter_ligacao()
+    try:
+        id_recente = tarefas_bd.inserir_tarefa(ligacao, "Lavagem", 4, "2026-12-20 10:00:00")
+        id_antiga = tarefas_bd.inserir_tarefa(ligacao, "Aspiração", 1, "2026-12-15 09:00:00")
+        ligacao.commit()
+    finally:
+        ligacao.close()
+    id_hoje = tarefas.criar_tarefa("Aspiração", 2)   # data de agora: fica em último
+
+    lista = tarefas.listar_tarefas()
+    assert [t.id for t in lista] == [id_antiga, id_recente, id_hoje]
+
+    # 3. Uma tarefa removida deixa de aparecer
+    tarefas.remover_tarefa(id_recente)
+    assert [t.id for t in tarefas.listar_tarefas()] == [id_antiga, id_hoje]
+
+    # 4. Divisões: aparecem todas as predefinidas, ordenadas por nome
+    divisoes = tarefas.listar_divisoes()
+    assert len(divisoes) == len(config.DIVISOES_INICIAIS)
+    nomes = [d["nome"] for d in divisoes]
+    assert nomes == sorted(nomes)
+    print("  ✅ logica/tarefas.py: listar_tarefas e listar_divisoes")
+
+
+def testar_atribuir_tarefa():
+    """Atribuir: caso normal e todos os motivos para recusar."""
+    bd_nova()
+    id_hibrido = robots.adicionar_robot("Híbrido")
+    id_aspirador = robots.adicionar_robot("Aspirador")
+
+    # 1. Caso normal: a tarefa fica Em Execução com o robot e a data de início,
+    #    e o robot fica A Limpar (as duas mudanças ficaram gravadas)
+    id_t1 = tarefas.criar_tarefa("Aspiração", 1)
+    tarefas.atribuir_tarefa(id_t1, id_hibrido)
+    t = ler_tarefa(id_t1)
+    assert t.estado == "Em Execução"
+    assert t.id_robot == id_hibrido
+    assert t.data_inicio is not None
+    assert robots.obter_robot(id_hibrido).estado == "A Limpar"
+
+    # 2. Modelo errado: um Aspirador não faz Lavagem.
+    #    Confirma-se também que NADA mudou na BD (o rollback funcionou).
+    id_lavagem = tarefas.criar_tarefa("Lavagem", 4)
+    assert deu_value_error(tarefas.atribuir_tarefa, id_lavagem, id_aspirador)
+    assert ler_tarefa(id_lavagem).estado == "Pendente"
+    assert ler_tarefa(id_lavagem).id_robot is None
+    assert robots.obter_robot(id_aspirador).estado == "Estacionado"
+
+    # 3. Robot ocupado: o Híbrido já está A Limpar a tarefa 1
+    assert deu_value_error(tarefas.atribuir_tarefa, id_lavagem, id_hibrido)
+
+    # 4. Tarefa que não está Pendente: a tarefa 1 já está Em Execução,
+    #    por isso não pode ser dada a outro robot (mesmo estando ele livre)
+    assert deu_value_error(tarefas.atribuir_tarefa, id_t1, id_aspirador)
+    assert ler_tarefa(id_t1).id_robot == id_hibrido
+
+    # 5. Robot avariado
+    id_aspiracao = tarefas.criar_tarefa("Aspiração", 2)
+    por_robot_em(id_aspirador, "Com Avaria")
+    assert deu_value_error(tarefas.atribuir_tarefa, id_aspiracao, id_aspirador)
+
+    # 6. Bateria baixa: exatamente no nível crítico já não chega
+    #    (não sobra bateria utilizável para trabalhar)
+    por_robot_em(id_aspirador, "Estacionado")
+    por_bateria_e_deposito(id_aspirador, config.BATERIA_CRITICA, config.DEPOSITO_VAZIO)
+    assert deu_value_error(tarefas.atribuir_tarefa, id_aspiracao, id_aspirador)
+
+    # 7. Depósito cheio (com a bateria cheia, para só falhar pelo depósito)
+    por_bateria_e_deposito(id_aspirador, config.BATERIA_MAXIMA, config.DEPOSITO_CHEIO)
+    assert deu_value_error(tarefas.atribuir_tarefa, id_aspiracao, id_aspirador)
+
+    # 8. Com bateria e depósito em ordem, o mesmo robot já aceita a tarefa
+    por_bateria_e_deposito(id_aspirador, config.BATERIA_MAXIMA, config.DEPOSITO_VAZIO)
+    tarefas.atribuir_tarefa(id_aspiracao, id_aspirador)
+    assert ler_tarefa(id_aspiracao).estado == "Em Execução"
+
+    # 9. Tarefa ou robot que não existem
+    assert deu_value_error(tarefas.atribuir_tarefa, 999, id_aspirador)
+    assert deu_value_error(tarefas.atribuir_tarefa, id_lavagem, 999)
+    print("  ✅ logica/tarefas.py: atribuir_tarefa")
+
+
+def testar_remover_tarefa():
+    """Remover: soft delete de uma tarefa Pendente; recusa em execução, repetida e inexistente."""
+    bd_nova()
+    id_robot = robots.adicionar_robot("Híbrido")
+    id_pendente = tarefas.criar_tarefa("Aspiração", 1)
+    id_em_curso = tarefas.criar_tarefa("Lavagem", 4)
+    tarefas.atribuir_tarefa(id_em_curso, id_robot)
+
+    # 1. Caso normal: a tarefa continua na BD (para o histórico), mas com ativo = 0
+    tarefas.remover_tarefa(id_pendente)
+    t = ler_tarefa(id_pendente)
+    assert t is not None
+    assert t.ativo == 0
+
+    # 2. Remover outra vez a mesma tarefa é recusado
+    assert deu_value_error(tarefas.remover_tarefa, id_pendente)
+
+    # 3. Uma tarefa Em Execução não pode ser removida, e continua ativa
+    assert deu_value_error(tarefas.remover_tarefa, id_em_curso)
+    assert ler_tarefa(id_em_curso).ativo == 1
+
+    # 4. Uma tarefa que não existe
+    assert deu_value_error(tarefas.remover_tarefa, 999)
+    print("  ✅ logica/tarefas.py: remover_tarefa")
+
+
 # ---------------------------------------------------------------------------
 # Correr tudo
 # ---------------------------------------------------------------------------
@@ -706,6 +849,9 @@ def correr_todos():
     testar_marcar_avaria()
     testar_carregar_robot()
     testar_logica_tarefas()
+    testar_listar_tarefas_e_divisoes()
+    testar_atribuir_tarefa()
+    testar_remover_tarefa()
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
     os.remove(CAMINHO_BD_TESTES)
