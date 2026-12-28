@@ -96,6 +96,7 @@ class EcraRelatorios:
         ttk.Button(caixa, text="Eficiência por divisão",
                    command=self.mostrar_eficiencia_divisao).pack(side="left", padx=5)
         ttk.Button(caixa, text="⚠ Alertas", command=self.mostrar_alertas).pack(side="left", padx=5)
+        ttk.Button(caixa, text="Manutenção", command=self.mostrar_manutencao).pack(side="left", padx=5)
         ttk.Button(caixa, text="⟳ Atualizar", command=self.atualizar).pack(side="right")
 
     def criar_resultado(self):
@@ -188,6 +189,8 @@ class EcraRelatorios:
             self.mostrar_eficiencia_modelo()
         elif self.mapa_atual == "eficiencia_divisao":
             self.mostrar_eficiencia_divisao()
+        elif self.mapa_atual == "manutencao":
+            self.mostrar_manutencao()
         else:
             self.mostrar_alertas()
 
@@ -364,3 +367,39 @@ class EcraRelatorios:
             self.resumo.config(text="Nenhum alerta neste intervalo de datas.")
         else:
             self.resumo.config(text=f"{total} alertas em {len(robots_com_alertas)} robots.")
+
+    # -----------------------------------------------------------------------
+    # Extra (valorização): manutenção preventiva
+    # -----------------------------------------------------------------------
+
+    def mostrar_manutencao(self):
+        """Mapa extra: robots que já passaram as horas de trabalho da revisão."""
+        linhas = relatorios.mapa_manutencao()
+        self.mapa_atual = "manutencao"
+
+        self.preparar_tabela(
+            "Manutenção preventiva",
+            f"Um robot deve ir à revisão quando passa as {config.HORAS_MANUTENCAO} horas "
+            "de trabalho acumuladas (todas as sessões, sem datas).",
+            [("robot", "Robot", 120, "w"),
+             ("modelo", "Modelo", 160, "w"),
+             ("horas", "Horas acumuladas", 150, "center"),
+             ("falta", "Falta para a revisão", 160, "center"),
+             ("situacao", "Situação", 200, "w")],
+        )
+
+        a_rever = 0
+        for linha in linhas:
+            if linha["precisa_revisao"]:
+                situacao = "⚠ Revisão recomendada"
+                etiqueta = ("atencao",)
+                a_rever = a_rever + 1
+            else:
+                situacao = "OK"
+                etiqueta = ()
+            self.tabela.insert("", "end", tags=etiqueta, values=(
+                self.texto_robot(linha["id_robot"]), linha["modelo"],
+                relatorios.formatar_minutos(linha["minutos"]),
+                relatorios.formatar_minutos(linha["minutos_em_falta"]), situacao))
+
+        self.resumo.config(text=f"{a_rever} de {len(linhas)} robots precisam de revisão.")

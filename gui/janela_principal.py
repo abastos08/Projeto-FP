@@ -4,6 +4,8 @@ Janela principal do programa (camada 'gui').
 Cria a janela e os separadores (ttk.Notebook), um por ecrã:
 Robots, Tarefas e Relatórios. Não tem regras de negócio nem SQL.
 
+Ao abrir, avisa dos robots que precisam de atenção (notificações).
+
 Abre-se a partir do main.py:  python3 main.py   (no Windows: py main.py)
 """
 
@@ -14,6 +16,7 @@ from gui import estilos
 from gui.ecra_robots import EcraRobots
 from gui.ecra_tarefas import EcraTarefas
 from gui.ecra_relatorios import EcraRelatorios
+from logica import robots
 
 
 class JanelaPrincipal:
@@ -51,6 +54,12 @@ class JanelaPrincipal:
         # pode ter mudado o outro (ex.: atribuir uma tarefa muda o robot).
         self.separadores.bind("<<NotebookTabChanged>>", self.ao_mudar_separador)
 
+        # Notificações (valorização): meio segundo depois de a janela abrir,
+        # avisa dos robots que precisam de atenção. O after(ms, método) espera
+        # e só depois chama o método; assim o aviso aparece por cima da
+        # janela já desenhada (e não antes de ela aparecer).
+        self.janela.after(500, self.mostrar_avisos)
+
     def ao_mudar_separador(self, evento):
         """
         Atualiza os três ecrãs sempre que se muda de separador.
@@ -59,6 +68,19 @@ class JanelaPrincipal:
         self.ecra_robots.atualizar()
         self.ecra_tarefas.atualizar()
         self.ecra_relatorios.atualizar()   # os mapas mostram o trabalho acabado de fazer
+
+    def mostrar_avisos(self):
+        """
+        Mostra numa messagebox os avisos sobre os robots (avarias, bateria
+        fraca, depósito cheio e manutenção). Se estiver tudo bem, não mostra nada.
+        """
+        avisos = robots.listar_avisos()
+        if len(avisos) == 0:
+            return
+        texto = "Estes robots precisam de atenção:\n"
+        for aviso in avisos:
+            texto = texto + "\n• " + aviso
+        messagebox.showwarning("Avisos", texto)
 
     def mostrar_erro_inesperado(self, tipo, erro, rasto):
         """

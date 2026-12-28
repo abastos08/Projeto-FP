@@ -313,8 +313,8 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 5. **Extras, só se o resto estiver 100%:**
    - ecrã para **adicionar divisões** (só adicionar; remover levanta problemas de integridade referencial, e fica para "trabalho futuro");
    - prioridades nas tarefas (`Urgente`/`Normal`);
-   - alertas em popup;
-   - sugestão de manutenção preventiva por horas de trabalho.
+   - alertas em popup ✅ (feito a 28/12: avisos ao abrir o programa);
+   - sugestão de manutenção preventiva por horas de trabalho ✅ (feito a 28/12).
 
 **Aprendem:** SQL de agregação, trabalhar com intervalos de datas, formatar resultados.
 
@@ -434,6 +434,8 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 | Intervalo de datas nos relatórios     | Só nos mapas de **horas** e de **alertas** (como pede o enunciado). Os mapas de áreas e de eficiência usam todo o histórico. As datas escrevem-se `AAAA-MM-DD` e são validadas (`validar_intervalo`) | Nas áreas, "há quantos dias não é limpa" só faz sentido olhando para todo o histórico. Uma data errada dá uma mensagem, e o programa não rebenta. |
 | Eficiência: que modelo conta          | O do robot que **concluiu** a tarefa. O tempo é o **efetivo** (soma das sessões), e a média é calculada na `logica` para servir os dois agrupamentos (modelo e divisão) | Uma tarefa interrompida pode ser acabada por outro robot. Contar quem a concluiu é simples de explicar. Como a duração é calculada (área × tipo), o tempo médio depende sobretudo das tarefas que cada modelo fez (é uma proposta de melhoria para o relatório). |
 | Histórico de removidos nos relatórios | Robots e tarefas removidos (`ativo = 0`) **continuam a contar** nos mapas, e o robot aparece com "(removido)" | O trabalho e as limpezas aconteceram mesmo. É para isto que serve o soft delete. |
+| Manutenção preventiva (extra)         | Revisão recomendada quando as horas de trabalho **acumuladas** (todas as sessões) passam `HORAS_MANUTENCAO` (10 h). Botão "Manutenção" nos relatórios | Reaproveita as sessões do mapa de horas. Limitação (trabalho futuro): as revisões feitas não ficam registadas, por isso a contagem não recomeça depois de uma revisão. |
+| Notificações (extra)                  | Ao abrir o programa, uma messagebox junta os avisos: robots com avaria, bateria crítica, depósito cheio e manutenção (`listar_avisos`) | O utilizador vê logo o que precisa de uma ação. Durante o trabalho, o `trabalhar()` já avisa quando o robot pára. |
 
 ### Parâmetros da simulação
 

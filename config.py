@@ -112,6 +112,10 @@ DIAS_SEM_LIMPEZA = 3
 # Mapa de eficiência: o tempo médio pode ser agrupado por uma destas opções
 AGRUPAMENTOS_EFICIENCIA = ["Modelo", "Divisão"]
 
+# Manutenção preventiva (valorização): um robot com MAIS do que estas horas
+# de trabalho acumuladas deve ir à revisão
+HORAS_MANUTENCAO = 10
+
 # ---------------------------------------------------------------------------
 # Divisões predefinidas da empresa: (nome, área em m²)
 # Inseridas na tabela "divisoes" na primeira vez que a BD é criada.

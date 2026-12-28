@@ -1237,6 +1237,73 @@ def testar_mapa_alertas():
     print("  ✅ logica/relatorios.py: mapa_alertas")
 
 
+def testar_mapa_manutencao():
+    """Extra: manutenção preventiva pelas horas de trabalho acumuladas."""
+    id_r001, id_r002, id_r003 = criar_historico_relatorios()
+    id_novo = robots.adicionar_robot("Híbrido")                  # nunca trabalhou
+
+    # Com o limite verdadeiro (10 h), ninguém precisa ainda de revisão
+    for linha in relatorios.mapa_manutencao():
+        assert linha["precisa_revisao"] is False
+
+    # Baixar o limite só durante este teste (e repor sempre no fim, com finally)
+    limite_original = config.HORAS_MANUTENCAO
+    config.HORAS_MANUTENCAO = 3
+    try:
+        linhas = relatorios.mapa_manutencao()
+    finally:
+        config.HORAS_MANUTENCAO = limite_original
+
+    ids = []
+    for linha in linhas:
+        ids.append(linha["id_robot"])
+    assert ids == [id_r001, id_r002, id_novo]                    # o R003 removido não aparece
+
+    assert linhas[0]["precisa_revisao"] is True                  # 4h00 > 3h
+    assert linhas[0]["minutos_em_falta"] == 0
+    assert linhas[1]["precisa_revisao"] is False                 # 1h45
+    assert round(linhas[1]["minutos_em_falta"]) == 75            # 180 - 105
+    assert linhas[2]["minutos"] == 0                             # nunca trabalhou: 0 e não None
+    assert linhas[2]["minutos_em_falta"] == 180
+    print("  ✅ logica/relatorios.py: mapa_manutencao")
+
+
+def testar_listar_avisos():
+    """Extra: os avisos mostrados ao abrir o programa."""
+    bd_nova()
+    id_bom = robots.adicionar_robot("Híbrido")
+    assert robots.listar_avisos() == []                          # tudo bem: nenhum aviso
+
+    id_avariado = robots.adicionar_robot("Aspirador")
+    por_robot_em(id_avariado, "Com Avaria")
+    id_sem_bateria = robots.adicionar_robot("Aspirador")
+    por_bateria_e_deposito(id_sem_bateria, config.BATERIA_CRITICA, 0)
+    id_cheio = robots.adicionar_robot("Aspirador")
+    por_bateria_e_deposito(id_cheio, 100, config.DEPOSITO_CHEIO)
+
+    avisos = robots.listar_avisos()
+    assert len(avisos) == 3
+    assert avisos[0].startswith(f"R{id_avariado:03d}") and "avaria" in avisos[0]
+    assert avisos[1].startswith(f"R{id_sem_bateria:03d}") and "bateria" in avisos[1]
+    assert avisos[2].startswith(f"R{id_cheio:03d}") and "depósito" in avisos[2]
+
+    # Um robot removido não gera avisos
+    robots.remover_robot(id_cheio)
+    assert len(robots.listar_avisos()) == 2
+
+    # A manutenção também aparece (com o limite baixado só para o teste)
+    criar_historico_relatorios()
+    limite_original = config.HORAS_MANUTENCAO
+    config.HORAS_MANUTENCAO = 3
+    try:
+        avisos = robots.listar_avisos()
+    finally:
+        config.HORAS_MANUTENCAO = limite_original
+    assert len(avisos) == 1
+    assert "manutenção" in avisos[0] and "4h00" in avisos[0]
+    print("  ✅ logica/robots.py: listar_avisos")
+
+
 # ---------------------------------------------------------------------------
 # Correr tudo
 # ---------------------------------------------------------------------------
@@ -1266,6 +1333,8 @@ def correr_todos():
     testar_mapa_areas()
     testar_mapa_eficiencia()
     testar_mapa_alertas()
+    testar_mapa_manutencao()
+    testar_listar_avisos()
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
     os.remove(CAMINHO_BD_TESTES)

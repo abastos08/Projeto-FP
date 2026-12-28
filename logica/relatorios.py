@@ -5,6 +5,7 @@ Os 4 relatórios ("mapas") pedidos no enunciado (camada 'logica').
     2. mapa_areas()                          áreas mais limpas / que precisam de atenção
     3. mapa_eficiencia(agrupar_por)          tempo médio por modelo ou por divisão
     4. mapa_alertas(data_inicio, data_fim)   alertas por robot
+    +  mapa_manutencao()                     extra: robots que precisam de revisão
 
 Todos olham para o HISTÓRICO (sessões, tarefas concluídas e alertas).
 Valida os dados do utilizador (as datas), chama as consultas de
@@ -299,3 +300,49 @@ def mapa_alertas(data_inicio, data_fim):
 
     # list(dicionario.values()) dá só os valores (os resumos), por ordem
     return list(por_robot.values())
+
+
+# ===========================================================================
+# EXTRA (valorização): MANUTENÇÃO PREVENTIVA
+# ===========================================================================
+
+def mapa_manutencao():
+    """
+    Que robots precisam de manutenção preventiva?
+
+    Um robot precisa de revisão quando as suas horas de trabalho acumuladas
+    (todas as sessões, desde sempre) passam config.HORAS_MANUTENCAO.
+
+    Devolve:
+        list: um dicionário por robot ativo (por ordem do id), com id_robot,
+              modelo, minutos, precisa_revisao (bool) e minutos_em_falta
+              (quanto falta até à revisão; 0 se já precisa).
+    """
+    ligacao = obter_ligacao()
+    try:
+        linhas = relatorios_bd.minutos_totais_por_robot(ligacao)
+    finally:
+        ligacao.close()
+
+    limite = config.HORAS_MANUTENCAO * 60   # o limite em minutos
+
+    resultado = []
+    for linha in linhas:
+        minutos = linha["minutos"]
+        if minutos is None:                  # nunca trabalhou
+            minutos = 0
+
+        precisa_revisao = minutos > limite
+        if precisa_revisao:
+            em_falta = 0
+        else:
+            em_falta = limite - minutos
+
+        resultado.append({
+            "id_robot": linha["id_robot"],
+            "modelo": linha["modelo"],
+            "minutos": minutos,
+            "precisa_revisao": precisa_revisao,
+            "minutos_em_falta": em_falta,
+        })
+    return resultado

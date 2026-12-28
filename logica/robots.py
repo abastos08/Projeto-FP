@@ -11,6 +11,8 @@ import datetime
 import config
 from bd.ligacao import obter_ligacao
 from bd import robots_bd, tarefas_bd, alertas_bd
+# Usado pelo listar_avisos() (no fim do ficheiro): as horas da manutenção
+from logica import relatorios
 
 
 def adicionar_robot(modelo):
@@ -265,3 +267,37 @@ def carregar_robot(id_robot):
         raise
     finally:
         ligacao.close()
+
+
+# ===========================================================================
+# EXTRA (valorização): NOTIFICAÇÕES DE ALERTA
+# Usada pela janela principal, ao abrir o programa.
+# ===========================================================================
+
+def listar_avisos():
+    """
+    Junta os avisos sobre os robots que precisam de uma ação do utilizador:
+        - robots Com Avaria (é preciso repará-los);
+        - robots com a bateria no nível crítico (é preciso carregá-los);
+        - robots com o depósito cheio (é preciso esvaziá-los);
+        - robots que precisam de manutenção preventiva.
+
+    Devolve:
+        list: uma frase (str) por aviso. Lista vazia se estiver tudo bem.
+    """
+    avisos = []
+    for robot in listar_robots():
+        if robot.estado == "Com Avaria":
+            avisos.append(f"{robot.id_formatado()} está com avaria: use o botão Reparar.")
+        # Os mesmos testes do ⚠ no ecrã dos robots (métodos da classe Robot)
+        if robot.bateria_utilizavel() == 0:
+            avisos.append(f"{robot.id_formatado()} tem a bateria fraca "
+                          f"({robot.bateria:.0f}%): use o botão Carregar.")
+        if robot.espaco_deposito() == 0:
+            avisos.append(f"{robot.id_formatado()} tem o depósito cheio: use o botão Carregar.")
+
+    for linha in relatorios.mapa_manutencao():
+        if linha["precisa_revisao"]:
+            avisos.append(f"R{linha['id_robot']:03d} precisa de manutenção preventiva "
+                          f"({relatorios.formatar_minutos(linha['minutos'])} de trabalho).")
+    return avisos

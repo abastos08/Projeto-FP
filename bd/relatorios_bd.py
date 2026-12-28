@@ -156,3 +156,30 @@ def alertas_com_modelo(ligacao, data_inicio, data_fim):
         (data_inicio, data_fim),
     )
     return [dict(linha) for linha in cursor.fetchall()]
+
+
+# ===========================================================================
+# EXTRA: MANUTENÇÃO PREVENTIVA (horas acumuladas de cada robot)
+# ===========================================================================
+
+def minutos_totais_por_robot(ligacao):
+    """
+    Soma TODOS os minutos de trabalho de cada robot ativo (todo o histórico,
+    sem intervalo de datas). Os robots que nunca trabalharam também aparecem.
+
+    Devolve:
+        list: dicionários com id_robot, modelo e minutos (None se o robot
+              nunca trabalhou: o SUM de nenhuma linha dá NULL)
+    """
+    # LEFT JOIN, como no mapa das áreas: um robot sem sessões não desaparece.
+    # Aqui a 1.ª tabela é a dos robots, porque queremos uma linha por robot.
+    # WHERE r.ativo = 1: um robot removido já não precisa de manutenção.
+    cursor = ligacao.execute(
+        "SELECT r.id AS id_robot, r.modelo, "
+        "       SUM((julianday(s.fim) - julianday(s.inicio)) * 24 * 60) AS minutos "
+        "FROM robots r LEFT JOIN sessoes s ON s.id_robot = r.id "
+        "WHERE r.ativo = 1 "
+        "GROUP BY r.id, r.modelo "
+        "ORDER BY r.id"
+    )
+    return [dict(linha) for linha in cursor.fetchall()]
