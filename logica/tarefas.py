@@ -299,9 +299,10 @@ def trabalhar(id_tarefa, hora_inicio=None):
     Parâmetros:
         id_tarefa (int): a tarefa em que se vai trabalhar
         hora_inicio (str, opcional): quando a sessão começa, no formato
-            config.FORMATO_DATA (ex.: "2026-12-15 10:00:00"). Se não for
-            dada, é agora. Serve para os testes e para os dados de exemplo
-            poderem usar datas passadas.
+            config.FORMATO_DATA (ex.: "2026-12-15 10:00:00"). Serve para os
+            testes e para os dados de exemplo poderem usar datas passadas.
+            Se não for dada (GUI), é agora, ou o fim da última sessão do
+            robot ou da tarefa, se esse for mais tarde (nunca se sobrepõem).
 
     Devolve:
         dict com o resumo da sessão, para a GUI mostrar:
@@ -313,9 +314,10 @@ def trabalhar(id_tarefa, hora_inicio=None):
                     se o robot dela não estiver 'A Limpar', ou se a
                     hora_inicio não estiver no formato certo
     """
-    # --- Hora de início: agora, ou a que nos deram (validada) ---
+    # --- Hora de início: a que nos deram (validada), ou "agora" ---
+    # O "agora" só se decide mais abaixo, com a BD aberta (ver o passo 2b)
     if hora_inicio is None:
-        inicio = datetime.datetime.now()
+        inicio = None
     else:
         try:
             inicio = datetime.datetime.strptime(hora_inicio, config.FORMATO_DATA)
@@ -341,6 +343,19 @@ def trabalhar(id_tarefa, hora_inicio=None):
         if robot is None or robot.estado != "A Limpar":
             raise ValueError("O robot desta tarefa não está a limpar.")
         divisao = divisoes_bd.obter_divisao(ligacao, tarefa.id_divisao)
+
+        # 2b. HORA DE INÍCIO quando não nos deram nenhuma (é o caso da GUI).
+        #     A duração é calculada, por isso a sessão anterior pode acabar
+        #     "no futuro" (ex.: começou agora e acaba daqui a 4 horas). A nova
+        #     começa no MAIS TARDE de: agora, ou o fim da última sessão deste
+        #     robot ou desta tarefa. Assim as sessões nunca se sobrepõem.
+        if inicio is None:
+            inicio = datetime.datetime.now()
+            ultimo_fim = sessoes_bd.obter_fim_ultima_sessao(ligacao, robot.id, tarefa.id)
+            if ultimo_fim is not None:
+                fim_anterior = datetime.datetime.strptime(ultimo_fim, config.FORMATO_DATA)
+                if fim_anterior > inicio:
+                    inicio = fim_anterior
 
         # 3. CONTAS (passos 1 a 4 do algoritmo)
         falta = tarefa.falta()     # ex.: 1 na 1.ª sessão, 0.524 na 2.ª

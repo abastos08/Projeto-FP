@@ -61,3 +61,31 @@ def listar_sessoes(ligacao, data_inicio, data_fim):
     for linha in cursor.fetchall():
         sessoes.append(dict(linha))  # sqlite3.Row -> dicionário normal
     return sessoes
+
+
+# ===========================================================================
+# FIM DA ÚLTIMA SESSÃO (usado pelo trabalhar(), em logica/tarefas.py)
+# ===========================================================================
+
+def obter_fim_ultima_sessao(ligacao, id_robot, id_tarefa):
+    """
+    Devolve quando acabou a última sessão deste robot OU desta tarefa
+    (texto no formato config.FORMATO_DATA), ou None se ainda não houver.
+
+    Serve para uma sessão nova nunca começar antes de a anterior acabar:
+    como a duração é calculada, uma sessão começada "agora" pode acabar
+    daqui a umas horas.
+
+    Parâmetros:
+        ligacao: ligação à BD já aberta
+        id_robot (int): o robot que vai trabalhar
+        id_tarefa (int): a tarefa em que vai trabalhar
+    """
+    # MAX(fim) dá a data mais tarde. As datas em texto ISO comparam-se bem,
+    # porque estão por ordem: ano, mês, dia, hora, minutos, segundos.
+    # Se não houver nenhuma sessão, o MAX devolve NULL (None em Python).
+    cursor = ligacao.execute(
+        "SELECT MAX(fim) AS ultimo_fim FROM sessoes WHERE id_robot = ? OR id_tarefa = ?",
+        (id_robot, id_tarefa),
+    )
+    return cursor.fetchone()["ultimo_fim"]

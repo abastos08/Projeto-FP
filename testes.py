@@ -929,6 +929,24 @@ def testar_trabalhar():
     tarefas.atribuir_tarefa(id_tarefa, id_cheio)
     assert deu_value_error(tarefas.trabalhar, id_tarefa, "ontem")  # data no formato errado
     assert ler_tarefa(id_tarefa).estado == "Em Execução"           # não mexeu
+
+    # --- 5. Sem hora dada (como na GUI): as sessões nunca se sobrepõem ---
+    # A 1.ª sessão começa agora e acaba daqui a umas horas; a 2.ª, pedida logo
+    # a seguir, tem de começar quando a 1.ª acabou (e não "agora" outra vez).
+    bd_nova()
+    id_robot = robots.adicionar_robot("Híbrido")
+    id_tarefa = tarefas.criar_tarefa("Lavagem", 4)       # Open Space: precisa de 2 sessões
+    tarefas.atribuir_tarefa(id_tarefa, id_robot)
+    tarefas.trabalhar(id_tarefa)                          # sem hora: começa agora
+    tarefas.atribuir_tarefa(id_tarefa, id_robot)
+    tarefas.trabalhar(id_tarefa)                          # logo a seguir
+    ligacao = obter_ligacao()
+    try:
+        sessoes = sessoes_bd.listar_sessoes(ligacao, "2000-01-01", "2100-12-31")
+    finally:
+        ligacao.close()
+    assert len(sessoes) == 2
+    assert sessoes[1]["inicio"] == sessoes[0]["fim"]      # a 2.ª começa quando a 1.ª acaba
     print("  ✅ logica/tarefas.py: trabalhar (exemplo do R001)")
 
 
