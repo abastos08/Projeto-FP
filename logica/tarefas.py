@@ -21,7 +21,7 @@ from bd import alertas_bd
 from logica import relatorios
 
 
-def criar_tarefa(tipo, id_divisao):
+def criar_tarefa(tipo, id_divisao, data_criacao=None):
     """
     Cria uma tarefa nova e grava-a na base de dados.
 
@@ -31,19 +31,35 @@ def criar_tarefa(tipo, id_divisao):
     Parâmetros:
         tipo (str): 'Aspiração' ou 'Lavagem'
         id_divisao (int): o id da divisão a limpar
+        data_criacao (str, opcional): quando foi criada, no formato
+            config.FORMATO_DATA. Serve para os dados de exemplo poderem
+            criar tarefas no passado (como a hora_inicio do trabalhar).
+            Se não for dada (GUI), é agora.
 
     Devolve:
         int: o id da tarefa criada
 
     Lança:
-        ValueError: se o tipo não estiver em config.TIPOS_LIMPEZA
-                    ou se a divisão não existir
+        ValueError: se o tipo não estiver em config.TIPOS_LIMPEZA,
+                    se a divisão não existir ou se a data_criacao
+                    não estiver no formato certo
     """
     # Validar antes de abrir a ligação: se o tipo é inválido,
     # não vale a pena mexer na BD.
     if tipo not in config.TIPOS_LIMPEZA:
         tipos_validos = ", ".join(config.TIPOS_LIMPEZA)
         raise ValueError(f"Tipo de limpeza inválido. Tente: {tipos_validos}")
+
+    # A data é calculada aqui (e não na bd/): ou a que nos deram, ou agora
+    if data_criacao is None:
+        data_criacao = datetime.datetime.now().strftime(config.FORMATO_DATA)
+    else:
+        try:
+            datetime.datetime.strptime(data_criacao, config.FORMATO_DATA)
+        except ValueError:
+            raise ValueError(
+                f"Data/hora inválida: '{data_criacao}'. Use o formato AAAA-MM-DD HH:MM:SS."
+            )
 
     ligacao = obter_ligacao()
     try:
@@ -52,10 +68,6 @@ def criar_tarefa(tipo, id_divisao):
         divisao = divisoes_bd.obter_divisao(ligacao, id_divisao)
         if divisao is None:
             raise ValueError(f"Não existe nenhuma divisão com id {id_divisao}")
-
-        # A data é calculada aqui (e não na bd/) para os dados de exemplo
-        # poderem usar inserir_tarefa com datas passadas.
-        data_criacao = datetime.datetime.now().strftime(config.FORMATO_DATA)
 
         id_tarefa = tarefas_bd.inserir_tarefa(ligacao, tipo, id_divisao, data_criacao)
         ligacao.commit()

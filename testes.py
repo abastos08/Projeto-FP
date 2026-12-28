@@ -27,7 +27,7 @@ from bd.ligacao import inicializar_bd, obter_ligacao
 from bd import robots_bd, tarefas_bd, divisoes_bd, alertas_bd, sessoes_bd
 from modelos.robot import Robot
 from modelos.tarefa import Tarefa
-from logica import robots, tarefas, relatorios
+from logica import robots, tarefas, relatorios, dados_exemplo
 
 
 # ---------------------------------------------------------------------------
@@ -711,6 +711,19 @@ def testar_logica_tarefas():
     # Tipo inválido e divisão inexistente são recusados com ValueError
     assert deu_value_error(tarefas.criar_tarefa, "Pintura", 4)
     assert deu_value_error(tarefas.criar_tarefa, "Lavagem", 999)
+
+    # Data de criação dada (usada pelos dados de exemplo): fica a que se deu
+    id_t = tarefas.criar_tarefa("Aspiração", 1, "2026-12-15 08:30:00")
+    assert ler_tarefa(id_t).data_criacao == "2026-12-15 08:30:00"
+    # ...e uma data mal escrita é recusada, sem criar a tarefa
+    total_antes = len(tarefas.listar_tarefas())
+    try:
+        tarefas.criar_tarefa("Aspiração", 1, "15/12/2026")
+        deu_erro = False
+    except ValueError:
+        deu_erro = True
+    assert deu_erro
+    assert len(tarefas.listar_tarefas()) == total_antes
     print("  ✅ logica/tarefas.py")
 
 
@@ -1376,6 +1389,103 @@ def testar_revisao_automatica():
 
 
 # ---------------------------------------------------------------------------
+# logica/dados_exemplo.py
+# ---------------------------------------------------------------------------
+
+def contar_tudo(de, ate):
+    """
+    Devolve [robots, tarefas, sessões, alertas]: quantos há de cada na BD
+    de testes (sessões e alertas entre as datas de e ate). Serve para ver
+    se alguma coisa foi duplicada.
+    """
+    ligacao = obter_ligacao()
+    try:
+        totais = [
+            robots_bd.contar_robots(ligacao),
+            len(tarefas_bd.listar_tarefas(ligacao)),
+            len(sessoes_bd.listar_sessoes(ligacao, de, ate)),
+            len(alertas_bd.listar_alertas(ligacao, de, ate)),
+        ]
+    finally:
+        ligacao.close()
+    return totais
+
+
+def testar_dados_exemplo():
+    """Os dados de exemplo enchem os mapas e nunca são criados duas vezes."""
+    bd_nova()
+    assert dados_exemplo.criar_dados_exemplo() is True
+
+    # O intervalo por defeito do ecrã de relatórios: de -30 a +7 dias
+    hoje = datetime.date.today()
+    de = (hoje - datetime.timedelta(days=30)).strftime(config.FORMATO_DIA)
+    ate = (hoje + datetime.timedelta(days=7)).strftime(config.FORMATO_DIA)
+
+    # Os 4 mapas e o da manutenção não ficam vazios
+    assert len(relatorios.mapa_horas(de, ate)) > 0
+    assert len(relatorios.mapa_areas()) > 0
+    assert len(relatorios.mapa_eficiencia("Modelo")) > 0
+    assert len(relatorios.mapa_eficiencia("Divisão")) > 0
+    assert len(relatorios.mapa_alertas(de, ate)) > 0
+    assert len(relatorios.mapa_manutencao()) > 0
+
+    # Os 3 modelos de robot, e há alertas dos 3 tipos
+    modelos = []
+    for robot in robots.listar_robots():
+        modelos.append(robot.modelo)
+    for modelo in config.MODELOS:
+        assert modelo in modelos
+    tipos_alerta = []
+    for robot in relatorios.mapa_alertas(de, ate):
+        for alerta in robot["alertas"]:
+            tipos_alerta.append(alerta["tipo"])
+    for tipo in config.TIPOS_ALERTA:
+        assert tipo in tipos_alerta
+
+    # Tarefas em vários estados: o que a demo precisa de mostrar
+    estados = []
+    for tarefa in tarefas.listar_tarefas():
+        estados.append(tarefa.estado)
+    assert estados.count("Pendente") == 2
+    assert estados.count("Falhada") == 1
+    assert estados.count("Cancelada") == 1
+    assert estados.count("Em Execução") == 0                     # nenhum robot fica a meio
+
+    # Mapa das áreas: há divisões a precisar de atenção e divisões OK
+    situacoes = []
+    for divisao in relatorios.mapa_areas():
+        situacoes.append(divisao["precisa_atencao"])
+    assert True in situacoes and False in situacoes
+
+    # Um robot Com Avaria (para mostrar o Reparar) e os outros Estacionados;
+    # ninguém passou as horas da manutenção, mas o R003 está perto
+    estados_robots = []
+    for robot in robots.listar_robots():
+        estados_robots.append(robot.estado)
+    assert estados_robots.count("Com Avaria") == 1
+    assert estados_robots.count("Estacionado") == len(estados_robots) - 1
+    mais_horas = 0
+    for linha in relatorios.mapa_manutencao():
+        assert linha["precisa_revisao"] is False
+        if linha["minutos"] > mais_horas:
+            mais_horas = linha["minutos"]
+    assert mais_horas > (config.HORAS_MANUTENCAO - 2) * 60       # a menos de 2 h da revisão
+
+    # Chamar outra vez não cria nada (a BD já tem robots)
+    antes = contar_tudo(de, ate)
+    assert antes == [5, 12, 11, 4]
+    assert dados_exemplo.criar_dados_exemplo() is False
+    assert contar_tudo(de, ate) == antes
+
+    # Também não cria se os robots tiverem sido todos removidos (o histórico ficou)
+    for robot in robots.listar_robots():
+        robots.remover_robot(robot.id)
+    assert robots.listar_robots() == []
+    assert dados_exemplo.criar_dados_exemplo() is False
+    print("  ✅ logica/dados_exemplo.py: criar_dados_exemplo")
+
+
+# ---------------------------------------------------------------------------
 # Correr tudo
 # ---------------------------------------------------------------------------
 
@@ -1407,6 +1517,7 @@ def correr_todos():
     testar_mapa_manutencao()
     testar_listar_avisos()
     testar_revisao_automatica()
+    testar_dados_exemplo()   # usa quase tudo: por isso é o último
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
     os.remove(CAMINHO_BD_TESTES)

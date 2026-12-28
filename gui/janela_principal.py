@@ -67,7 +67,9 @@ class JanelaPrincipal:
         """
         self.ecra_robots.atualizar()
         self.ecra_tarefas.atualizar()
-        self.ecra_relatorios.atualizar()   # os mapas mostram o trabalho acabado de fazer
+        # Os mapas mostram o trabalho acabado de fazer. avisar=False: com uma data
+        # mal escrita, o aviso só aparece quando se carrega num botão do ecrã
+        self.ecra_relatorios.atualizar(avisar=False)
 
     def mostrar_avisos(self):
         """

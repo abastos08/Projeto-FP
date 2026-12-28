@@ -96,7 +96,7 @@ TIPOS_ALERTA = ["Bateria fraca", "Avaria", "Depósito cheio"]
 # ---------------------------------------------------------------------------
 
 CUSTOS_POR_M2 = {
-    "Aspiração": {"minutos": 1.5, "bateria": 0.5, "deposito": 0.6},
+    "Aspiração": {"minutos": 1.5, "bateria": 0.5, "deposito": 0.9},
     "Lavagem":   {"minutos": 2.0, "bateria": 0.7, "deposito": 0.2},
 }
 

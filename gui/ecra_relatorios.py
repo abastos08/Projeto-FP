@@ -88,7 +88,9 @@ class EcraRelatorios:
         caixa = ttk.LabelFrame(self.frame, text="Escolher o mapa", padding=10)
         caixa.pack(fill="x", pady=(0, 10))
 
-        ttk.Button(caixa, text="Horas de trabalho", style="Destaque.TButton",
+        # Todos os botões dos mapas são iguais (nenhum em destaque): o mapa que
+        # está a ser mostrado já aparece no título da caixa do resultado
+        ttk.Button(caixa, text="Horas de trabalho",
                    command=self.mostrar_horas).pack(side="left", padx=(0, 5))
         ttk.Button(caixa, text="Áreas", command=self.mostrar_areas).pack(side="left", padx=5)
         ttk.Button(caixa, text="Eficiência por modelo",
@@ -176,13 +178,19 @@ class EcraRelatorios:
             return "—"
         return data[:16]
 
-    def atualizar(self):
+    def atualizar(self, avisar=True):
         """
         Mostra outra vez o mapa que estava escolhido, com os dados atuais da BD.
         É chamada ao abrir, no botão Atualizar e ao mudar de separador.
+
+        Parâmetros:
+            avisar (bool): se as datas estiverem mal escritas, mostra o aviso?
+                A janela principal passa False ao mudar de separador: o aviso
+                só deve aparecer quando o utilizador carrega num botão, e não
+                sempre que muda de separador. Os botões usam o valor por defeito.
         """
         if self.mapa_atual == "horas":
-            self.mostrar_horas()
+            self.mostrar_horas(avisar)
         elif self.mapa_atual == "areas":
             self.mostrar_areas()
         elif self.mapa_atual == "eficiencia_modelo":
@@ -192,7 +200,7 @@ class EcraRelatorios:
         elif self.mapa_atual == "manutencao":
             self.mostrar_manutencao()
         else:
-            self.mostrar_alertas()
+            self.mostrar_alertas(avisar)
 
     # -----------------------------------------------------------------------
     # Os 4 mapas (cada botão chama um destes métodos)
@@ -200,13 +208,18 @@ class EcraRelatorios:
     # erradas, mostrar o ValueError e parar), preparar a tabela e preenchê-la.
     # -----------------------------------------------------------------------
 
-    def mostrar_horas(self):
-        """Mapa 1: horas de trabalho de cada robot no intervalo de datas."""
+    def mostrar_horas(self, avisar=True):
+        """
+        Mapa 1: horas de trabalho de cada robot no intervalo de datas.
+        Com datas inválidas, fica o mapa que estava; o aviso só aparece
+        se avisar for True (ver o atualizar).
+        """
         data_inicio, data_fim = self.ler_datas()
         try:
             linhas = relatorios.mapa_horas(data_inicio, data_fim)
         except ValueError as erro:
-            messagebox.showwarning("Datas inválidas", str(erro))
+            if avisar:
+                messagebox.showwarning("Datas inválidas", str(erro))
             return
         self.mapa_atual = "horas"
 
@@ -317,16 +330,18 @@ class EcraRelatorios:
         else:
             self.resumo.config(text=f"{total_tarefas} tarefas concluídas no total.")
 
-    def mostrar_alertas(self):
+    def mostrar_alertas(self, avisar=True):
         """
         Mapa 4: alertas de cada robot no intervalo de datas.
         Para cada robot, uma linha de resumo (cinzenta) e, por baixo, os seus alertas.
+        Com datas inválidas, o aviso só aparece se avisar for True (ver o atualizar).
         """
         data_inicio, data_fim = self.ler_datas()
         try:
             robots_com_alertas = relatorios.mapa_alertas(data_inicio, data_fim)
         except ValueError as erro:
-            messagebox.showwarning("Datas inválidas", str(erro))
+            if avisar:
+                messagebox.showwarning("Datas inválidas", str(erro))
             return
         self.mapa_atual = "alertas"
 

@@ -99,3 +99,13 @@ def remover_robot(ligacao, id_robot):
         (id_robot,), 
     )
     return cursor.rowcount == 1
+
+
+def contar_robots(ligacao):
+    """
+    Devolve quantos robots existem na tabela, INCLUINDO os removidos
+    (ativo = 0). Serve para saber se a BD ainda está vazia (dados de exemplo).
+    """
+    # COUNT(*) conta as linhas; fetchone()[0] é o único valor da única linha
+    cursor = ligacao.execute("SELECT COUNT(*) FROM robots")
+    return cursor.fetchone()[0]

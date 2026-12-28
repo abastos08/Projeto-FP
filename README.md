@@ -25,7 +25,9 @@ não é preciso instalar nada). A partir da pasta do projeto:
 | Correr os testes | `python3 testes.py` | `py testes.py` |
 
 A base de dados (`robots.db`) é criada sozinha na primeira vez que o programa abre,
-já com as divisões da empresa. Os testes usam uma BD própria (`testes.db`, apagada no
+já com as divisões da empresa e com dados de exemplo para a demo (robots, tarefas e
+uma semana de histórico). Os dados de exemplo só são criados se a BD não tiver robots:
+para os ver, apague o `robots.db` e abra o programa outra vez. Os testes usam uma BD própria (`testes.db`, apagada no
 fim) e nunca mexem no `robots.db`.
 
 ## O que o programa faz

@@ -309,7 +309,7 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 1. `logica/relatorios.py`: as 4 funções dos mapas, que recebem um intervalo de datas quando aplicável e devolvem listas prontas a mostrar.
 2. SQL útil para isto: `GROUP BY`, `COUNT`, `SUM`, `AVG`, `MAX`, `BETWEEN`, `JOIN` (ex.: sessões + robots, para obter o modelo).
 3. **Ecrã de Relatórios:** escolher o mapa e as datas, e mostrar o resultado numa `Treeview`.
-4. Gerador de **dados de exemplo com histórico** (vários dias, vários robots, interrupções, avarias e alertas), para que a demo seja interessante.
+4. ✅ Gerador de **dados de exemplo com histórico** (vários dias, vários robots, interrupções, avarias e alertas), para que a demo seja interessante (feito a 28/12: `logica/dados_exemplo.py`).
 5. **Extras, só se o resto estiver 100%:**
    - ecrã para **adicionar divisões** (só adicionar; remover levanta problemas de integridade referencial, e fica para "trabalho futuro");
    - prioridades nas tarefas (`Urgente`/`Normal`);
@@ -389,20 +389,20 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 
 **Regras e validações**
 
-- [ ] Bateria desce e depósito enche com as tarefas
-- [ ] Regresso automático à base (bateria crítica / depósito cheio)
-- [ ] Um robot = uma tarefa de cada vez
-- [ ] Divisões predefinidas
-- [ ] IDs únicos
-- [ ] Modelo compatível com o tipo de limpeza
-- [ ] Bateria e depósito suficientes para iniciar
-- [ ] Robot com avaria não recebe tarefas
-- [ ] Transições de estado lógicas
-- [ ] Inputs inválidos não rebentam o programa
+- [x] Bateria desce e depósito enche com as tarefas
+- [x] Regresso automático à base (bateria crítica / depósito cheio)
+- [x] Um robot = uma tarefa de cada vez
+- [x] Divisões predefinidas
+- [x] IDs únicos
+- [x] Modelo compatível com o tipo de limpeza
+- [x] Bateria e depósito suficientes para iniciar
+- [x] Robot com avaria não recebe tarefas
+- [x] Transições de estado lógicas
+- [x] Inputs inválidos não rebentam o programa (teste "partir o programa" pela GUI a 28/12)
 
 **Entrega**
 
-- [ ] Código comentado, organizado em funções
+- [x] Código comentado, organizado em funções
 - [ ] Relatório (template ISLA, Calibri 12, ≤ 30 pág., prints legendados)
 - [ ] Pitch de 5 min ensaiado
 - [ ] `.zip` submetido no Moodle (até 03/01 às 23h59, objetivo 02/01)
@@ -436,6 +436,8 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 | Histórico de removidos nos relatórios | Robots e tarefas removidos (`ativo = 0`) **continuam a contar** nos mapas, e o robot aparece com "(removido)" | O trabalho e as limpezas aconteceram mesmo. É para isto que serve o soft delete. |
 | Manutenção preventiva (extra)         | **Revisão automática:** no fim de cada sessão, se o robot passou `HORAS_MANUTENCAO` (10 h) de trabalho **desde a última revisão**, fica `Com Avaria` e grava-se um alerta `Avaria` com a descrição "Revisão preventiva". A revisão faz-se com o botão **Reparar**, e as horas recomeçam do 0 (contam-se as sessões depois do último alerta de `Avaria`). Botão "Manutenção" nos relatórios | O enunciado só pede para "sugerir", mas assim o robot não continua a trabalhar sem revisão, como numa empresa a sério. Reaproveita o que já existia: o estado `Com Avaria` (o único que quer dizer "fora de serviço até um técnico intervir"), o Reparar e os alertas; não foi preciso mudar a BD. A revisão só acontece **depois** de a sessão acabar, por isso a tarefa não é prejudicada. Trabalho futuro: um estado e um botão próprios de "Revisão", com uma tabela `revisoes`. |
 | Notificações (extra)                  | Ao abrir o programa, uma messagebox junta os avisos: robots com avaria, bateria crítica, depósito cheio e manutenção (`listar_avisos`) | O utilizador vê logo o que precisa de uma ação. Durante o trabalho, o `trabalhar()` já avisa quando o robot pára. |
+| Custo do depósito na Aspiração        | **Revisto a 28/12:** de 0,6 para **0,9 %/m²** (`CUSTOS_POR_M2` no `config.py`) | Ao preparar os dados de exemplo, descobrimos que com 0,6 o robot **nunca** parava por "Depósito cheio": na Aspiração o depósito enche 1,2× mais depressa do que a bateria desce, mas há 100% de depósito livre e só 80% de bateria utilizável, por isso a bateria acabava sempre primeiro (confirmado com uma simulação de 20 000 sequências de tarefas: 0 paragens por depósito cheio). Com 0,9, aspirar o Open Space (108%) não cabe num depósito, tal como lavá-lo (84%) não cabe numa carga. Os testes continuaram todos a passar. |
+| Dados de exemplo                      | `criar_dados_exemplo()` (`logica/dados_exemplo.py`), chamada pelo `main.py` **só se a BD não tiver nenhum robot** (contam também os removidos). Usa as funções verdadeiras da `logica` (`adicionar_robot`, `criar_tarefa`, `atribuir_tarefa`, `trabalhar` com `hora_inicio` no passado, `cancelar_tarefa`, `marcar_avaria`), com datas relativas a hoje (ex.: há 6 dias, às 09:00) | Os dados obedecem às mesmas regras do programa (as baterias, as sessões e os alertas são calculados pelo `trabalhar()`), por isso a demo mostra o que o programa faz de verdade. Nunca duplica nem estraga dados reais. As datas relativas fazem os dados caber sempre no intervalo por defeito dos relatórios (−30 a +7 dias). Para isso, o `criar_tarefa` ganhou a `data_criacao` opcional (como a `hora_inicio` do `trabalhar`). Resultado: 5 robots dos 3 modelos, 12 tarefas (8 concluídas, 1 falhada, 1 cancelada, 2 pendentes), interrupções por bateria fraca e por depósito cheio, uma avaria com descrição, divisões por limpar e um robot (R003) com 9h00 de trabalho, perto da revisão. |
 
 ### Parâmetros da simulação
 
@@ -456,10 +458,12 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 
 | Tipo      | Tempo (min/m²) | Bateria (%/m²) | Depósito (%/m²) |
 | --------- | -------------: | -------------: | --------------: |
-| Aspiração |            1.5 |            0.5 |             0.6 |
+| Aspiração |            1.5 |            0.5 |             0.9 |
 | Lavagem   |            2.0 |            0.7 |             0.2 |
 
-Exemplo: aspirar a Receção (40 m²) demora 60 min, gasta 20% de bateria e enche 24% do depósito.
+Exemplo: aspirar a Receção (40 m²) demora 60 min, gasta 20% de bateria e enche 36% do depósito.
+
+O depósito da Aspiração era 0,6 %/m² até 28/12 (ver a decisão "Custo do depósito na Aspiração" na tabela acima).
 
 **Limiares (constantes em `config.py`):**
 
@@ -467,4 +471,4 @@ Exemplo: aspirar a Receção (40 m²) demora 60 min, gasta 20% de bateria e ench
 - `DEPOSITO_CHEIO = 100`: ao chegar aqui, o robot regressa à base. Só aceita tarefas se tiver **menos** do que isto.
 - `DIAS_SEM_LIMPEZA = 3`: uma área sem limpeza concluída há mais de 3 dias "precisa de atenção".
 
-Porque é que estes números são bons para a demo: o Open Space (120 m²) **não** se consegue lavar com uma carga só (84% de bateria, mas só há 80% utilizáveis). Assim, o caso "interrupção → alerta → retoma" aparece naturalmente.
+Porque é que estes números são bons para a demo: o Open Space (120 m²) **não** se consegue lavar com uma carga só (84% de bateria, mas só há 80% utilizáveis), nem aspirar com um depósito só (108% do depósito). Assim, os dois casos "interrupção → alerta → retoma" (bateria fraca e depósito cheio) aparecem naturalmente.

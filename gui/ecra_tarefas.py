@@ -267,22 +267,31 @@ class EcraTarefas:
             return
         self.atualizar()
 
+        # As frases que se repetem nos vários casos
+        sessao = (f"Nesta sessão: {resumo['percentagem_feita']:.1f}% da tarefa "
+                  f"em {resumo['minutos']:.0f} minutos.\n")
+        revisao = (f"⚠ O robot passou as {config.HORAS_MANUTENCAO} horas de trabalho "
+                   "e foi para revisão preventiva: fica 'Com Avaria' até carregar em "
+                   "Reparar no separador Robots.")
+
+        # 4 casos: concluída ou interrompida, com ou sem revisão. Com revisão,
+        # não se diz o que o robot fez depois (carregar, Carregar...), porque
+        # já não está disponível: só se diz que foi para revisão.
         if resumo["concluida"]:
-            texto = (f"Tarefa T{id_tarefa:03d} concluída! ✅\n\n"
-                     f"Nesta sessão: {resumo['percentagem_feita']:.1f}% da tarefa "
-                     f"em {resumo['minutos']:.0f} minutos.\n"
-                     "O robot voltou à base com a bateria e o depósito que lhe restam\n"
-                     "(veja-os no separador Robots; o botão Carregar enche-o).")
+            texto = f"Tarefa T{id_tarefa:03d} concluída! ✅\n\n" + sessao
+            if resumo["revisao"]:
+                texto = texto + revisao
+            else:
+                texto = (texto + "O robot voltou à base com a bateria e o depósito que lhe restam\n"
+                         "(veja-os no separador Robots; o botão Carregar enche-o).")
         else:
-            texto = (f"O robot parou a meio: {resumo['motivo']}. ⚠\n\n"
-                     f"Nesta sessão: {resumo['percentagem_feita']:.1f}% da tarefa "
-                     f"em {resumo['minutos']:.0f} minutos.\n"
-                     "A tarefa voltou a Pendente com o progresso guardado, e o robot "
-                     "foi carregar à base. Atribua-a de novo para continuar.")
-        if resumo["revisao"]:
-            texto = (texto + f"\n\n⚠ O robot passou as {config.HORAS_MANUTENCAO} horas de trabalho "
-                     "e foi para revisão preventiva: fica 'Com Avaria' até carregar em "
-                     "Reparar no separador Robots.")
+            texto = f"O robot parou a meio: {resumo['motivo']}. ⚠\n\n" + sessao
+            if resumo["revisao"]:
+                texto = (texto + "A tarefa voltou a Pendente com o progresso guardado.\n\n"
+                         + revisao)
+            else:
+                texto = (texto + "A tarefa voltou a Pendente com o progresso guardado, e o robot "
+                         "foi carregar à base. Atribua-a de novo para continuar.")
         messagebox.showinfo("Resultado da sessão", texto)
         self.mostrar_mensagem(texto.split("\n")[0])   # só a 1.ª linha do texto
 
