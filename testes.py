@@ -830,6 +830,108 @@ def testar_remover_tarefa():
     print("  ✅ logica/tarefas.py: remover_tarefa")
 
 
+# ===========================================================================
+# TRABALHAR NUMA TAREFA (logica/tarefas.py, no fim do ficheiro)
+# Usa o exemplo resolvido do R001 no PLANO.md: os números têm de bater certo.
+# ===========================================================================
+
+def testar_trabalhar():
+    """calcular_custos, calcular_fracao e trabalhar (exemplo do R001, depósito cheio, erros)."""
+    # --- 1. As contas sozinhas, sem BD ---
+    minutos, bateria, deposito = tarefas.calcular_custos("Lavagem", 120)
+    assert (round(minutos, 2), round(bateria, 2), round(deposito, 2)) == (240, 84, 24)
+
+    # Sessão 1 do R001: 40% de bateria utilizável para 84% precisos -> 0.476, limita a bateria
+    fracao, motivo = tarefas.calcular_fracao(40, 84, 100, 24)
+    assert round(fracao, 3) == 0.476
+    assert motivo == "Bateria fraca"
+
+    # Sessão 2 do R001: chega para tudo -> fração 1 (e não 1.82), sem alerta
+    fracao, motivo = tarefas.calcular_fracao(80, 44, 100, 12.6)
+    assert fracao == 1
+    assert motivo is None
+
+    # Depósito quase cheio: é o depósito que limita
+    fracao, motivo = tarefas.calcular_fracao(80, 60, 10, 72)
+    assert motivo == "Depósito cheio"
+
+    # --- 2. O exemplo do R001 completo, com a BD ---
+    bd_nova()
+    id_r001 = robots.adicionar_robot("Híbrido")
+    por_bateria_e_deposito(id_r001, 60, 0)               # 60% de bateria, depósito vazio
+    id_t005 = tarefas.criar_tarefa("Lavagem", 4)          # 4 = Open Space (120 m²)
+
+    # Sessão 1: começa às 10:00 e é interrompida por bateria fraca
+    tarefas.atribuir_tarefa(id_t005, id_r001)
+    # Enquanto limpa, o robot está na divisão da tarefa (e não na Base)
+    assert robots.obter_robot(id_r001).localizacao == "Open Space"
+    resumo1 = tarefas.trabalhar(id_t005, "2026-12-15 10:00:00")
+    assert resumo1["concluida"] is False
+    assert resumo1["motivo"] == "Bateria fraca"
+    assert round(resumo1["percentagem_feita"], 1) == 47.6
+
+    t = ler_tarefa(id_t005)
+    assert t.estado == "Pendente"                         # volta a Pendente...
+    assert round(t.progresso, 1) == 47.6                  # ...com o progresso guardado
+    assert t.id_robot is None                             # ...e sem robot
+    assert t.data_inicio == "2026-12-15 10:00:00"         # a hora da 1.ª sessão
+
+    # O robot voltou à base, carregou e esvaziou (decisão da dupla)
+    r = robots.obter_robot(id_r001)
+    assert r.estado == "Estacionado"
+    assert r.localizacao == config.LOCAL_BASE             # voltou da divisão para a Base
+    assert r.bateria == config.BATERIA_MAXIMA
+    assert r.deposito == config.DEPOSITO_VAZIO
+
+    # Sessão 2: retoma às 14:00 e conclui (o robot tem agora 100% de bateria)
+    tarefas.atribuir_tarefa(id_t005, id_r001)
+    resumo2 = tarefas.trabalhar(id_t005, "2026-12-15 14:00:00")
+    assert resumo2["concluida"] is True
+    assert resumo2["motivo"] is None
+
+    t = ler_tarefa(id_t005)
+    assert t.estado == "Concluída"
+    assert t.progresso == 100                             # exatamente 100, não 99.999...
+    assert t.data_inicio == "2026-12-15 10:00:00"         # não muda na 2.ª sessão
+    assert t.data_fim.startswith("2026-12-15 16:05")      # o PLANO arredonda para 16:06
+
+    # O que ficou gravado: 2 sessões e 1 alerta
+    ligacao = obter_ligacao()
+    try:
+        sessoes = sessoes_bd.listar_sessoes(ligacao, "2026-12-15", "2026-12-15")
+        alertas = alertas_bd.listar_alertas(ligacao, "2026-12-15", "2026-12-15")
+    finally:
+        ligacao.close()
+    assert len(sessoes) == 2
+    assert sessoes[0]["inicio"] == "2026-12-15 10:00:00"
+    assert sessoes[0]["fim"].startswith("2026-12-15 11:54")   # 114 minutos depois
+    assert round(sessoes[0]["percentagem_feita"] + sessoes[1]["percentagem_feita"], 6) == 100
+    assert len(alertas) == 1
+    assert alertas[0]["tipo"] == "Bateria fraca"
+    assert alertas[0]["data_hora"] == sessoes[0]["fim"]     # o alerta é quando parou
+
+    # As duas sessões somam 4h00 de trabalho (e não as 6h05 das 10:00 às 16:05)
+    assert round(resumo1["minutos"] + resumo2["minutos"], 6) == 240
+
+    # --- 3. Depósito cheio: um Aspirador quase cheio a aspirar o Open Space ---
+    id_cheio = robots.adicionar_robot("Aspirador")
+    por_bateria_e_deposito(id_cheio, 100, 90)
+    id_tarefa = tarefas.criar_tarefa("Aspiração", 4)
+    tarefas.atribuir_tarefa(id_tarefa, id_cheio)
+    resumo = tarefas.trabalhar(id_tarefa, "2026-12-16 09:00:00")
+    assert resumo["concluida"] is False
+    assert resumo["motivo"] == "Depósito cheio"
+    assert ler_tarefa(id_tarefa).estado == "Pendente"
+
+    # --- 4. Erros: ValueError, e nada fica gravado ---
+    assert deu_value_error(tarefas.trabalhar, id_tarefa)           # está Pendente (não atribuída)
+    assert deu_value_error(tarefas.trabalhar, 999)                 # não existe
+    tarefas.atribuir_tarefa(id_tarefa, id_cheio)
+    assert deu_value_error(tarefas.trabalhar, id_tarefa, "ontem")  # data no formato errado
+    assert ler_tarefa(id_tarefa).estado == "Em Execução"           # não mexeu
+    print("  ✅ logica/tarefas.py: trabalhar (exemplo do R001)")
+
+
 # ---------------------------------------------------------------------------
 # Correr tudo
 # ---------------------------------------------------------------------------
@@ -852,6 +954,7 @@ def correr_todos():
     testar_listar_tarefas_e_divisoes()
     testar_atribuir_tarefa()
     testar_remover_tarefa()
+    testar_trabalhar()   # o algoritmo principal: fica no fim porque usa quase tudo
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
     os.remove(CAMINHO_BD_TESTES)

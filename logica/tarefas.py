@@ -14,6 +14,9 @@ from bd.ligacao import obter_ligacao
 from bd import tarefas_bd
 from bd import divisoes_bd
 from bd import robots_bd
+# Usados pelo trabalhar() (no fim do ficheiro): grava a sessão e o alerta
+from bd import sessoes_bd
+from bd import alertas_bd
 
 
 def criar_tarefa(tipo, id_divisao):
@@ -187,6 +190,10 @@ def atribuir_tarefa(id_tarefa, id_robot):
         if tarefa.data_inicio is None:
             tarefa.data_inicio = datetime.datetime.now().strftime(config.FORMATO_DATA)
         robot.mudar_estado("A Limpar")
+        # O robot vai para a divisão da tarefa (o PLANO diz: "está numa divisão
+        # ou na Base"). Volta a "Base" no fim, com o carregar_e_esvaziar().
+        divisao = divisoes_bd.obter_divisao(ligacao, tarefa.id_divisao)
+        robot.localizacao = divisao["nome"]
 
         # 4. Gravar as duas e confirmar de uma vez (tudo ou nada)
         tarefas_bd.atualizar_tarefa(ligacao, tarefa)
@@ -199,3 +206,212 @@ def atribuir_tarefa(id_tarefa, id_robot):
     finally:
         # Corre sempre, com ou sem erro, para nunca deixar a ligação aberta.
         ligacao.close()
+
+
+# ===========================================================================
+# TRABALHAR NUMA TAREFA (o algoritmo da Parte 1 do PLANO.md)
+# ===========================================================================
+# Está dividido em 3 funções, para cada uma fazer só uma coisa:
+#   - calcular_custos()  : só contas. Quanto custa a tarefa TODA?
+#   - calcular_fracao()  : só contas. Que parte da tarefa o robot consegue fazer?
+#   - trabalhar()        : usa as duas, altera o robot e a tarefa, e grava na BD.
+# As duas primeiras não mexem na BD, por isso testam-se com números simples
+# (o exemplo do R001 no PLANO.md). Testes: testar_trabalhar() no testes.py.
+# ===========================================================================
+
+
+def calcular_custos(tipo, area_m2):
+    """
+    Calcula quanto custa fazer uma tarefa INTEIRA (do 0% aos 100%).
+
+    Parâmetros:
+        tipo (str): 'Aspiração' ou 'Lavagem'
+        area_m2 (float): a área da divisão, em m²
+
+    Devolve:
+        tuplo (minutos, bateria, deposito): o tempo, a % de bateria gasta
+        e a % de depósito enchida pela tarefa toda.
+        Ex.: calcular_custos("Lavagem", 120) -> (240.0, 84.0, 24.0)
+    """
+    # O config tem os custos POR m² de cada tipo; a tarefa toda é isso × a área
+    custos_m2 = config.CUSTOS_POR_M2[tipo]
+    minutos = custos_m2["minutos"] * area_m2
+    bateria = custos_m2["bateria"] * area_m2
+    deposito = custos_m2["deposito"] * area_m2
+    return minutos, bateria, deposito
+
+
+def calcular_fracao(bateria_utilizavel, bateria_precisa, espaco_deposito, deposito_precisa):
+    """
+    Calcula que fração do que FALTA fazer o robot consegue fazer agora
+    (passo 4 do algoritmo) e, se não conseguir tudo, porquê.
+
+    Parâmetros:
+        bateria_utilizavel (float): bateria que pode gastar até ao nível crítico
+        bateria_precisa (float): bateria que o resto da tarefa precisa
+        espaco_deposito (float): espaço livre no depósito
+        deposito_precisa (float): depósito que o resto da tarefa enche
+
+    Devolve:
+        tuplo (fracao, motivo):
+          - fracao: entre 0 e 1 (1 = consegue fazer tudo o que falta)
+          - motivo: None se fracao == 1; senão 'Bateria fraca' ou
+            'Depósito cheio' (o que acabou primeiro), que é o tipo do alerta.
+        Ex. (sessão 1 do R001): calcular_fracao(40, 84, 100, 24) -> (0.476..., 'Bateria fraca')
+    """
+    # Quanto dá para fazer com a bateria que tem? E com o espaço no depósito?
+    # (precisa > 0 sempre, porque só se trabalha numa tarefa que ainda não acabou)
+    fracao_bateria = bateria_utilizavel / bateria_precisa
+    fracao_deposito = espaco_deposito / deposito_precisa
+
+    # O menor dos três manda. O 1 garante que nunca se faz mais de 100% da tarefa
+    # (sem ele, na sessão 2 do R001 dava 80/44 = 1.82, ou seja, 182%).
+    fracao = min(1, fracao_bateria, fracao_deposito)
+
+    if fracao == 1:
+        motivo = None                 # consegue fazer tudo: não há alerta
+    elif fracao_bateria <= fracao_deposito:
+        motivo = "Bateria fraca"      # a bateria acabou primeiro
+    else:
+        motivo = "Depósito cheio"     # o depósito encheu primeiro
+    return fracao, motivo
+
+
+def trabalhar(id_tarefa, hora_inicio=None):
+    """
+    Faz UMA sessão de trabalho numa tarefa 'Em Execução' (já atribuída com
+    atribuir_tarefa). É o algoritmo da Parte 1 do PLANO.md:
+
+      1. calcula quanto falta e quanto isso custa em bateria e depósito;
+      2. calcula a fração que o robot consegue fazer (calcular_fracao);
+      3. gasta a bateria, enche o depósito e avança o progresso;
+      4. grava a sessão (início e fim) na tabela 'sessoes';
+      5. decide o final:
+           - fez tudo   -> tarefa 'Concluída' (progresso 100, data_fim);
+           - não fez    -> tarefa volta a 'Pendente' (guarda o progresso,
+                           fica sem robot) e grava um alerta
+                           ('Bateria fraca' ou 'Depósito cheio');
+      6. em AMBOS os casos o robot regressa à base, carrega e esvazia
+         (decisão da dupla): fica 'Estacionado', 100% e depósito vazio.
+
+    Tudo é gravado na mesma transação: ou fica tudo gravado, ou nada.
+
+    Parâmetros:
+        id_tarefa (int): a tarefa em que se vai trabalhar
+        hora_inicio (str, opcional): quando a sessão começa, no formato
+            config.FORMATO_DATA (ex.: "2026-12-15 10:00:00"). Se não for
+            dada, é agora. Serve para os testes e para os dados de exemplo
+            poderem usar datas passadas.
+
+    Devolve:
+        dict com o resumo da sessão, para a GUI mostrar:
+          {"concluida": True/False, "percentagem_feita": 47.6,
+           "minutos": 114.3, "motivo": None / "Bateria fraca" / "Depósito cheio"}
+
+    Lança:
+        ValueError: se a tarefa não existir, se não estiver 'Em Execução',
+                    se o robot dela não estiver 'A Limpar', ou se a
+                    hora_inicio não estiver no formato certo
+    """
+    # --- Hora de início: agora, ou a que nos deram (validada) ---
+    if hora_inicio is None:
+        inicio = datetime.datetime.now()
+    else:
+        try:
+            inicio = datetime.datetime.strptime(hora_inicio, config.FORMATO_DATA)
+        except ValueError:
+            # Trocamos a mensagem técnica do Python por uma que se percebe
+            raise ValueError(
+                f"Data/hora inválida: '{hora_inicio}'. Use o formato AAAA-MM-DD HH:MM:SS."
+            )
+
+    ligacao = obter_ligacao()
+    try:
+        # 1. CARREGAR: a tarefa, o robot dela e a divisão (precisamos da área)
+        tarefa = tarefas_bd.obter_tarefa(ligacao, id_tarefa)
+
+        # 2. VALIDAR antes de alterar seja o que for
+        if tarefa is None or not tarefa.ativo:
+            raise ValueError(f"Não existe nenhuma tarefa ativa com id {id_tarefa}")
+        if tarefa.estado != "Em Execução":
+            raise ValueError(
+                f"A tarefa está '{tarefa.estado}': primeiro tem de ser atribuída a um robot."
+            )
+        robot = robots_bd.obter_robot(ligacao, tarefa.id_robot)
+        if robot is None or robot.estado != "A Limpar":
+            raise ValueError("O robot desta tarefa não está a limpar.")
+        divisao = divisoes_bd.obter_divisao(ligacao, tarefa.id_divisao)
+
+        # 3. CONTAS (passos 1 a 4 do algoritmo)
+        falta = tarefa.falta()     # ex.: 1 na 1.ª sessão, 0.524 na 2.ª
+        minutos_total, bateria_total, deposito_total = calcular_custos(
+            tarefa.tipo, divisao["area_m2"]
+        )
+        bateria_precisa = bateria_total * falta
+        deposito_precisa = deposito_total * falta
+        fracao, motivo = calcular_fracao(
+            robot.bateria_utilizavel(), bateria_precisa,
+            robot.espaco_deposito(), deposito_precisa,
+        )
+
+        # 4. APLICAR a fração (passo 5 do algoritmo)
+        # Guardar ANTES de mudar o progresso: é a 1.ª sessão se ainda nada foi feito
+        primeira_sessao = tarefa.progresso == 0
+        minutos = minutos_total * falta * fracao
+        percentagem_feita = falta * fracao * 100   # % da tarefa feita NESTA sessão
+        robot.bateria -= bateria_precisa * fracao
+        robot.deposito += deposito_precisa * fracao
+        tarefa.progresso += percentagem_feita
+
+        # O fim da sessão é o início + os minutos (timedelta = uma duração)
+        fim = inicio + datetime.timedelta(minutes=minutos)
+        texto_inicio = inicio.strftime(config.FORMATO_DATA)
+        texto_fim = fim.strftime(config.FORMATO_DATA)
+
+        # Na 1.ª sessão, a data de início da tarefa passa a ser a da sessão
+        # (o atribuir_tarefa pôs "agora", mas a sessão pode ter outra hora)
+        if primeira_sessao:
+            tarefa.data_inicio = texto_inicio
+
+        # 5. DECIDIR O FINAL (passo 7 do algoritmo)
+        if fracao == 1:
+            tarefa.mudar_estado("Concluída")
+            # Regra do CLAUDE.md: pôr 100 explicitamente, porque a soma dos
+            # floats pode dar 99.99999...
+            tarefa.progresso = 100
+            tarefa.data_fim = texto_fim
+        else:
+            # Interrompida: volta a Pendente, com o progresso guardado, e sem
+            # robot (pode ser retomada por este ou por outro robot)
+            tarefa.mudar_estado("Pendente")
+            tarefa.id_robot = None
+
+        # 6. O robot volta SEMPRE à base, carrega e esvazia (decisão da dupla):
+        #    A Limpar -> A Regressar à Base -> A Carregar -> Estacionado
+        robot.mudar_estado("A Regressar à Base")
+        robot.carregar_e_esvaziar()
+
+        # 7. GRAVAR tudo e confirmar de uma vez (tudo ou nada)
+        sessoes_bd.inserir_sessao(
+            ligacao, tarefa.id, robot.id, texto_inicio, texto_fim, percentagem_feita
+        )
+        if motivo is not None:
+            # O alerta fica com a hora em que o robot parou (o fim da sessão)
+            alertas_bd.inserir_alerta(ligacao, robot.id, motivo, texto_fim)
+        tarefas_bd.atualizar_tarefa(ligacao, tarefa)
+        robots_bd.atualizar_robot(ligacao, robot)
+        ligacao.commit()
+    except Exception:
+        # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
+        ligacao.rollback()
+        raise
+    finally:
+        ligacao.close()
+
+    # Resumo para a GUI mostrar numa messagebox (ex.: "Feito 47.6%, bateria fraca")
+    return {
+        "concluida": fracao == 1,
+        "percentagem_feita": percentagem_feita,
+        "minutos": minutos,
+        "motivo": motivo,
+    }
