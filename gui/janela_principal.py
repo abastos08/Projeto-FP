@@ -13,6 +13,7 @@ from tkinter import ttk, messagebox
 from gui import estilos
 from gui.ecra_robots import EcraRobots
 from gui.ecra_tarefas import EcraTarefas
+from gui.ecra_relatorios import EcraRelatorios
 
 
 class JanelaPrincipal:
@@ -43,27 +44,21 @@ class JanelaPrincipal:
         self.ecra_tarefas = EcraTarefas(self.separadores)
         self.separadores.add(self.ecra_tarefas.frame, text="  Tarefas  ")
 
-        self.criar_separador_relatorios()
+        self.ecra_relatorios = EcraRelatorios(self.separadores)
+        self.separadores.add(self.ecra_relatorios.frame, text="  Relatórios  ")
 
         # Ao mudar de separador, os ecrãs voltam a ler a BD: uma ação num ecrã
         # pode ter mudado o outro (ex.: atribuir uma tarefa muda o robot).
         self.separadores.bind("<<NotebookTabChanged>>", self.ao_mudar_separador)
 
-    def criar_separador_relatorios(self):
-        """Cria o separador dos relatórios (provisório, até fazermos os 4 mapas)."""
-        frame = ttk.Frame(self.separadores, padding=30)
-        ttk.Label(frame, text="Relatórios", style="Titulo.TLabel").pack(anchor="w")
-        ttk.Label(frame, text="Em construção: horas de trabalho, áreas, eficiência e alertas.",
-                  style="Suave.TLabel").pack(anchor="w", pady=(10, 0))
-        self.separadores.add(frame, text="  Relatórios  ")
-
     def ao_mudar_separador(self, evento):
         """
-        Atualiza os dois ecrãs sempre que se muda de separador.
+        Atualiza os três ecrãs sempre que se muda de separador.
         (O 'evento' é passado pelo tkinter; aqui não precisamos dele.)
         """
         self.ecra_robots.atualizar()
         self.ecra_tarefas.atualizar()
+        self.ecra_relatorios.atualizar()   # os mapas mostram o trabalho acabado de fazer
 
     def mostrar_erro_inesperado(self, tipo, erro, rasto):
         """

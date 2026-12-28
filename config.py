@@ -20,6 +20,9 @@ CAMINHO_BD = os.path.join(PASTA_PROJETO, "robots.db")
 # Formato das datas guardadas na BD (texto ISO: ordena corretamente como texto)
 FORMATO_DATA = "%Y-%m-%d %H:%M:%S"
 
+# Formato de um dia sem hora: é o que o utilizador escreve nos relatórios
+FORMATO_DIA = "%Y-%m-%d"
+
 # ---------------------------------------------------------------------------
 # Robots
 # ---------------------------------------------------------------------------
@@ -105,6 +108,9 @@ DEPOSITO_VAZIO = 0     # como fica o depósito depois de esvaziado na base
 
 # Uma divisão sem limpeza concluída há mais de X dias "precisa de atenção"
 DIAS_SEM_LIMPEZA = 3
+
+# Mapa de eficiência: o tempo médio pode ser agrupado por uma destas opções
+AGRUPAMENTOS_EFICIENCIA = ["Modelo", "Divisão"]
 
 # ---------------------------------------------------------------------------
 # Divisões predefinidas da empresa: (nome, área em m²)

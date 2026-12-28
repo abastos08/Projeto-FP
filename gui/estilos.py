@@ -34,6 +34,11 @@ CORES_ESTADO_TAREFA = {
     "Falhada":     "#ffebe9",   # vermelho: o robot avariou
 }
 
+# Relatórios: linhas que pedem atenção (ex.: divisão por limpar há muito tempo)
+# e linhas de resumo (ex.: o total de alertas de cada robot)
+COR_ATENCAO = "#ffebe9"        # vermelho claro
+COR_LINHA_RESUMO = "#eaeef2"   # cinzento claro
+
 # ---------------------------------------------------------------------------
 # Letras (família, tamanho, estilo)
 # ---------------------------------------------------------------------------

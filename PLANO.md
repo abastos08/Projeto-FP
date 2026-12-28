@@ -375,17 +375,17 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 
 **Funcionalidades**
 
-- [ ] Robots: adicionar / remover / listar
-- [ ] Tarefas: criar / remover / listar
-- [ ] Atribuir tarefa a robot disponível
-- [ ] Atualizar estado do robot
-- [ ] Atualizar estado da tarefa
-- [ ] Listar robots com estado, bateria e depósito
-- [ ] Listar tarefas ordenadas por data/hora
-- [ ] Mapa de horas de trabalho por robot (intervalo de datas)
-- [ ] Mapa de áreas
-- [ ] Mapa de eficiência
-- [ ] Mapa de alertas por robot (intervalo de datas)
+- [x] Robots: adicionar / remover / listar
+- [x] Tarefas: criar / remover / listar
+- [x] Atribuir tarefa a robot disponível
+- [x] Atualizar estado do robot
+- [x] Atualizar estado da tarefa
+- [x] Listar robots com estado, bateria e depósito
+- [x] Listar tarefas ordenadas por data/hora
+- [x] Mapa de horas de trabalho por robot (intervalo de datas)
+- [x] Mapa de áreas
+- [x] Mapa de eficiência
+- [x] Mapa de alertas por robot (intervalo de datas)
 
 **Regras e validações**
 
@@ -431,6 +431,9 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 | Bateria crítica                       | 20%                                                                                                                                     | Dá margem para o robot regressar à base. Com estes valores, as tarefas grandes geram interrupções na demo.                                                                                                     |
 | Consumos                              | Por m² e por tipo de limpeza (tabela abaixo)                                                                                            | A Lavagem gasta mais bateria e enche menos o depósito do que a Aspiração.                                                                                                                                      |
 | "Área que precisa de atenção"         | Sem limpeza concluída há mais de `DIAS_SEM_LIMPEZA` (3) dias, ou nunca limpa                                                            | É um critério objetivo e fácil de calcular (data da última tarefa concluída por divisão).                                                                                                                      |
+| Intervalo de datas nos relatórios     | Só nos mapas de **horas** e de **alertas** (como pede o enunciado). Os mapas de áreas e de eficiência usam todo o histórico. As datas escrevem-se `AAAA-MM-DD` e são validadas (`validar_intervalo`) | Nas áreas, "há quantos dias não é limpa" só faz sentido olhando para todo o histórico. Uma data errada dá uma mensagem, e o programa não rebenta. |
+| Eficiência: que modelo conta          | O do robot que **concluiu** a tarefa. O tempo é o **efetivo** (soma das sessões), e a média é calculada na `logica` para servir os dois agrupamentos (modelo e divisão) | Uma tarefa interrompida pode ser acabada por outro robot. Contar quem a concluiu é simples de explicar. Como a duração é calculada (área × tipo), o tempo médio depende sobretudo das tarefas que cada modelo fez (é uma proposta de melhoria para o relatório). |
+| Histórico de removidos nos relatórios | Robots e tarefas removidos (`ativo = 0`) **continuam a contar** nos mapas, e o robot aparece com "(removido)" | O trabalho e as limpezas aconteceram mesmo. É para isto que serve o soft delete. |
 
 ### Parâmetros da simulação
 

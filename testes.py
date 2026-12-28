@@ -12,6 +12,7 @@ Os testes usam uma base de dados SÓ para testes (testes.db), que é apagada
 no início de cada parte. Assim, nunca estragam os dados do robots.db.
 """
 
+import datetime
 import os
 import sqlite3
 
@@ -26,7 +27,7 @@ from bd.ligacao import inicializar_bd, obter_ligacao
 from bd import robots_bd, tarefas_bd, divisoes_bd, alertas_bd, sessoes_bd
 from modelos.robot import Robot
 from modelos.tarefa import Tarefa
-from logica import robots, tarefas
+from logica import robots, tarefas, relatorios
 
 
 # ---------------------------------------------------------------------------
@@ -1023,6 +1024,219 @@ def testar_cancelar_tarefa():
     print("  ✅ logica/tarefas.py: cancelar_tarefa")
 
 
+# ===========================================================================
+# RELATÓRIOS (os 4 mapas)
+# ===========================================================================
+
+def criar_historico_relatorios():
+    """
+    Prepara um histórico pequeno e conhecido, para os testes dos mapas:
+        - R001 Híbrido: o exemplo do PLANO (lavar o Open Space em 2 sessões,
+          10:00 e 14:00 de 15/12, 4h00 no total, 1 alerta de bateria fraca);
+        - R002 Aspirador: aspira a Receção (60 min) e o Escritório A (45 min)
+          a 16/12, e tem uma avaria registada nesse dia;
+        - R003 Lavador de Chão: lava o WC (30 min) a 20/12 e depois é removido;
+        - uma tarefa Pendente na Cozinha (não conta como limpeza).
+
+    Devolve:
+        tuple: os ids (id_r001, id_r002, id_r003)
+    """
+    bd_nova()
+
+    id_r001 = robots.adicionar_robot("Híbrido")
+    por_bateria_e_deposito(id_r001, 60, 0)
+    id_tarefa = tarefas.criar_tarefa("Lavagem", 4)               # Open Space
+    tarefas.atribuir_tarefa(id_tarefa, id_r001)
+    tarefas.trabalhar(id_tarefa, "2026-12-15 10:00:00")          # pára: bateria fraca
+    tarefas.atribuir_tarefa(id_tarefa, id_r001)
+    tarefas.trabalhar(id_tarefa, "2026-12-15 14:00:00")          # conclui às 16:05
+
+    id_r002 = robots.adicionar_robot("Aspirador")
+    id_tarefa = tarefas.criar_tarefa("Aspiração", 1)             # Receção, 40 m²
+    tarefas.atribuir_tarefa(id_tarefa, id_r002)
+    tarefas.trabalhar(id_tarefa, "2026-12-16 09:00:00")          # 60 min
+    id_tarefa = tarefas.criar_tarefa("Aspiração", 2)             # Escritório A, 30 m²
+    tarefas.atribuir_tarefa(id_tarefa, id_r002)
+    tarefas.trabalhar(id_tarefa, "2026-12-16 12:00:00")          # 45 min
+
+    # A avaria é gravada diretamente, para ter uma data fixa
+    ligacao = obter_ligacao()
+    try:
+        alertas_bd.inserir_alerta(ligacao, id_r002, "Avaria", "2026-12-16 15:00:00", "roda presa")
+        ligacao.commit()
+    finally:
+        ligacao.close()
+
+    id_r003 = robots.adicionar_robot("Lavador de Chão")
+    id_tarefa = tarefas.criar_tarefa("Lavagem", 7)               # WC, 15 m²
+    tarefas.atribuir_tarefa(id_tarefa, id_r003)
+    tarefas.trabalhar(id_tarefa, "2026-12-20 08:00:00")          # 30 min
+    robots.remover_robot(id_r003)
+
+    tarefas.criar_tarefa("Aspiração", 6)                         # Cozinha: fica Pendente
+
+    return id_r001, id_r002, id_r003
+
+
+def testar_relatorios_auxiliares():
+    """validar_intervalo e formatar_minutos (sem BD)."""
+    # Datas boas: devolve-as sem os espaços à volta
+    assert relatorios.validar_intervalo(" 2026-12-15 ", "2026-12-20") == ("2026-12-15", "2026-12-20")
+    assert relatorios.validar_intervalo("2026-12-15", "2026-12-15") == ("2026-12-15", "2026-12-15")
+
+    # Datas más: formato errado, data que não existe, início depois do fim, vazia
+    assert deu_value_error(relatorios.validar_intervalo, "ontem", "2026-12-20")
+    assert deu_value_error(relatorios.validar_intervalo, "15/12/2026", "2026-12-20")
+    assert deu_value_error(relatorios.validar_intervalo, "2026-02-30", "2026-03-01")
+    assert deu_value_error(relatorios.validar_intervalo, "2026-12-20", "2026-12-15")
+    assert deu_value_error(relatorios.validar_intervalo, "2026-12-15", "")
+
+    assert relatorios.formatar_minutos(240) == "4h00"
+    assert relatorios.formatar_minutos(239.99999) == "4h00"   # o arredondamento
+    assert relatorios.formatar_minutos(65) == "1h05"
+    assert relatorios.formatar_minutos(0) == "0h00"
+    print("  ✅ logica/relatorios.py: validar_intervalo e formatar_minutos")
+
+
+def testar_mapa_horas():
+    """Mapa 1: horas de trabalho por robot num intervalo de datas."""
+    id_r001, id_r002, id_r003 = criar_historico_relatorios()
+
+    linhas = relatorios.mapa_horas("2026-12-15", "2026-12-16")
+    assert len(linhas) == 2
+    # Ordenado do que trabalhou mais para o que trabalhou menos
+    assert linhas[0]["id_robot"] == id_r001
+    assert linhas[0]["modelo"] == "Híbrido"
+    assert linhas[0]["sessoes"] == 2
+    assert round(linhas[0]["minutos"]) == 240                    # 4h00, e não 6h05
+    assert linhas[1]["id_robot"] == id_r002
+    assert round(linhas[1]["minutos"]) == 105                    # 60 + 45
+    assert linhas[1]["removido"] is False
+
+    # Só um dia: só o R001
+    linhas = relatorios.mapa_horas("2026-12-15", "2026-12-15")
+    assert len(linhas) == 1
+    assert linhas[0]["id_robot"] == id_r001
+
+    # O R003 foi removido, mas o trabalho que fez continua a contar
+    linhas = relatorios.mapa_horas("2026-12-20", "2026-12-20")
+    assert len(linhas) == 1
+    assert linhas[0]["id_robot"] == id_r003
+    assert linhas[0]["removido"] is True
+    assert round(linhas[0]["minutos"]) == 30
+
+    # Intervalo sem trabalho: lista vazia (não é um erro)
+    assert relatorios.mapa_horas("2027-01-01", "2027-01-31") == []
+
+    # Datas inválidas
+    assert deu_value_error(relatorios.mapa_horas, "2026-12-20", "2026-12-15")
+    assert deu_value_error(relatorios.mapa_horas, "amanhã", "2026-12-15")
+    print("  ✅ logica/relatorios.py: mapa_horas")
+
+
+def testar_mapa_areas():
+    """Mapa 2: áreas mais limpas / que precisam de atenção."""
+    criar_historico_relatorios()
+
+    # "Hoje" = 18/12 ao meio-dia
+    linhas = relatorios.mapa_areas(datetime.datetime(2026, 12, 18, 12, 0, 0))
+    assert len(linhas) == 8                                      # todas as divisões
+
+    # Primeiro as limpas (1 limpeza cada, por nome), depois as nunca limpas
+    nomes = []
+    for linha in linhas:
+        nomes.append(linha["nome"])
+    assert nomes == ["Escritório A", "Open Space", "Receção", "WC",
+                     "Corredor", "Cozinha", "Escritório B", "Sala de Reuniões"]
+
+    open_space = linhas[1]
+    assert open_space["concluidas"] == 1
+    assert open_space["ultima_limpeza"].startswith("2026-12-15 16:05")
+    assert open_space["dias_sem_limpeza"] == 2                   # 2 dias e 20 horas
+    assert open_space["precisa_atencao"] is False
+
+    # O WC foi limpo a 20/12, "depois" de hoje: conta como 0 dias
+    assert linhas[3]["dias_sem_limpeza"] == 0
+
+    # A Cozinha tem uma tarefa, mas Pendente: não conta como limpeza
+    cozinha = linhas[5]
+    assert cozinha["concluidas"] == 0
+    assert cozinha["ultima_limpeza"] is None
+    assert cozinha["dias_sem_limpeza"] is None
+    assert cozinha["precisa_atencao"] is True                    # nunca foi limpa
+
+    # "Hoje" = 20/12 à meia-noite: o Open Space passa os 3 dias, a Receção não
+    linhas = relatorios.mapa_areas(datetime.datetime(2026, 12, 20, 0, 0, 0))
+    assert linhas[1]["nome"] == "Open Space"
+    assert linhas[1]["dias_sem_limpeza"] == 4
+    assert linhas[1]["precisa_atencao"] is True
+    assert linhas[2]["nome"] == "Receção"
+    assert linhas[2]["dias_sem_limpeza"] == 3                    # 3 não é MAIS de 3
+    assert linhas[2]["precisa_atencao"] is False
+    print("  ✅ logica/relatorios.py: mapa_areas")
+
+
+def testar_mapa_eficiencia():
+    """Mapa 3: tempo médio por tarefa concluída, por modelo ou por divisão."""
+    criar_historico_relatorios()
+
+    linhas = relatorios.mapa_eficiencia("Modelo")
+    assert len(linhas) == 3
+    aspirador = linhas[0]                                        # ordem alfabética
+    assert aspirador["grupo"] == "Aspirador"
+    assert aspirador["tarefas"] == 2
+    assert round(aspirador["minutos_total"]) == 105              # 60 + 45
+    assert round(aspirador["minutos_medio"], 1) == 52.5          # 105 / 2
+    assert linhas[1]["grupo"] == "Híbrido"
+    assert round(linhas[1]["minutos_medio"]) == 240              # as 2 sessões somadas
+    assert linhas[2]["grupo"] == "Lavador de Chão"               # removido, mas conta
+
+    linhas = relatorios.mapa_eficiencia("Divisão")
+    grupos = []
+    for linha in linhas:
+        grupos.append(linha["grupo"])
+    assert grupos == ["Escritório A", "Open Space", "Receção", "WC"]
+    assert round(linhas[1]["minutos_medio"]) == 240
+
+    assert deu_value_error(relatorios.mapa_eficiencia, "Cor")
+
+    # Sem tarefas concluídas: lista vazia
+    bd_nova()
+    assert relatorios.mapa_eficiencia("Modelo") == []
+    print("  ✅ logica/relatorios.py: mapa_eficiencia")
+
+
+def testar_mapa_alertas():
+    """Mapa 4: alertas por robot num intervalo de datas."""
+    id_r001, id_r002, id_r003 = criar_historico_relatorios()
+
+    linhas = relatorios.mapa_alertas("2026-12-15", "2026-12-16")
+    assert len(linhas) == 2                                      # R001 e R002 (o R003 não teve)
+
+    r001 = linhas[0]
+    assert r001["id_robot"] == id_r001
+    assert r001["modelo"] == "Híbrido"
+    assert r001["total"] == 1
+    # Os 3 tipos aparecem sempre, mesmo com 0
+    assert r001["por_tipo"] == {"Bateria fraca": 1, "Avaria": 0, "Depósito cheio": 0}
+    assert r001["alertas"][0]["tipo"] == "Bateria fraca"
+    assert r001["alertas"][0]["data_hora"].startswith("2026-12-15 11:54")
+
+    r002 = linhas[1]
+    assert r002["id_robot"] == id_r002
+    assert r002["por_tipo"]["Avaria"] == 1
+    assert r002["alertas"][0]["descricao"] == "roda presa"
+
+    # Só o dia 16: só o R002
+    linhas = relatorios.mapa_alertas("2026-12-16", "2026-12-16")
+    assert len(linhas) == 1
+    assert linhas[0]["id_robot"] == id_r002
+
+    assert relatorios.mapa_alertas("2027-01-01", "2027-01-31") == []
+    assert deu_value_error(relatorios.mapa_alertas, "2026-12-16", "2026-13-01")
+    print("  ✅ logica/relatorios.py: mapa_alertas")
+
+
 # ---------------------------------------------------------------------------
 # Correr tudo
 # ---------------------------------------------------------------------------
@@ -1047,6 +1261,11 @@ def correr_todos():
     testar_remover_tarefa()
     testar_trabalhar()   # o algoritmo principal: fica no fim porque usa quase tudo
     testar_cancelar_tarefa()
+    testar_relatorios_auxiliares()
+    testar_mapa_horas()
+    testar_mapa_areas()
+    testar_mapa_eficiencia()
+    testar_mapa_alertas()
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
     os.remove(CAMINHO_BD_TESTES)
