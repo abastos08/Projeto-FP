@@ -85,7 +85,8 @@ class Robot:
             (Estacionado ou A Regressar à Base) -> A Carregar -> Estacionado
 
         Serve para o botão "Carregar" da GUI (robot Estacionado) e para o
-        trabalhar() no fim de cada sessão (robot A Regressar à Base).
+        trabalhar(), quando o robot pára a meio com a bateria crítica ou o
+        depósito cheio (robot A Regressar à Base).
         Se o robot já estiver 'A Carregar', salta o primeiro passo.
 
         Lança ValueError (e o robot fica igual) se o robot tiver sido

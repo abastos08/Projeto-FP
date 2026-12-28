@@ -44,7 +44,8 @@ Isto é o coração do projeto. Se perceberem este ciclo, percebem o trabalho to
                                        grava uma SESSÃO (robot, início, fim, % feita)
                                        bateria ↓   depósito ↑   progresso ↑
 5a. Fez tudo (fração = 1)            → tarefa: Concluída (data/hora de fim)
-                                       robot: A Regressar à Base → A Carregar → Estacionado (volta SEMPRE à base)
+                                       robot: A Regressar à Base → Estacionado (volta SEMPRE à base, mas NÃO carrega:
+                                       fica com a bateria e o depósito que tem; decisão revista a 28/12)
 5b. Bateria crítica / depósito cheio → robot pára a meio e REGRESSA À BASE sozinho
     (fração < 1)                       grava um ALERTA (bateria fraca ou depósito cheio)
                                        tarefa: volta a Pendente, com o progresso guardado
@@ -81,7 +82,8 @@ O enunciado obriga a que as mudanças de estado sejam **lógicas**. Tudo o que n
 **Robot:**
 
 ```
-   Estacionado ──► A Limpar ──► A Regressar à Base ──► A Carregar ──► Estacionado
+   Estacionado ──► A Limpar ──► A Regressar à Base ──► A Carregar ──► Estacionado   (interrompida: carrega)
+                                       A Regressar à Base ──► Estacionado            (concluída: não carrega)
                    (no fim de cada sessão, concluída ou interrompida, volta SEMPRE à base)
 
    Estacionado ──► A Carregar                                                 (carregar manualmente)
@@ -180,7 +182,7 @@ Como a fração < 1, a tarefa foi **interrompida**:
 
 Como a fração = 1, a tarefa foi **concluída**:
 
-- **Robot:** A Limpar → A Regressar à Base → A Carregar → Estacionado. Mesmo com 56% de bateria, volta sempre à base (decisão revista, ver a Parte 5) e fica com 100% de bateria e 0% de depósito, pronto para a próxima tarefa.
+- **Robot:** A Limpar → A Regressar à Base → Estacionado. Volta à base, mas **não carrega** (decisão revista a 28/12, ver a Parte 5): fica com **56% de bateria e 12,6% de depósito**, e a próxima tarefa começa com esses valores.
 - **Tarefa:** Em Execução → **Concluída** (data de fim 16:06).
 - **Gravado na BD:**
   - `INSERT` em `sessoes`: (T005, R001, 14:00, 16:06, 52,4%)
@@ -416,7 +418,7 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 | Classes ou funções                    | **Misto:** classes `Robot` e `Tarefa` (`modelos/`) e uma classe por ecrã na GUI; funções na `bd/` e na `logica/`                        | As regras de um só robot ou de uma só tarefa ficam junto dos dados (`robot.pode_fazer(...)`). O que coordena várias entidades (ex.: o algoritmo) fica em funções. Na GUI, as classes evitam variáveis globais. |
 | Transições da tarefa                  | Diagrama da Parte 1. `Em Execução → Pendente` (interrompida) e `→ Cancelada` permitidos. Estados finais: Concluída, Falhada, Cancelada  | Impede saltos ilógicos (ex.: Pendente → Concluída) e permite retomar tarefas interrompidas.                                                                                                                    |
 | Transições do robot                   | Diagrama da Parte 1. Depois de reparado, `Com Avaria → Estacionado`, **na Base, com a bateria a 100% e o depósito a 0%** (`reparar_robot`) | Depois da reparação, o robot fica pronto a receber tarefas. Como é levado para a Base para ser reparado, aproveita-se para o carregar e esvaziar, e assim não é preciso passar por `A Carregar` depois. ⚠️ O `trabalhar()` pode assumir que um robot acabado de reparar está cheio e vazio. |
-| Fim de cada sessão de limpeza         | **Decisão revista (17/12):** o robot volta **sempre** à base e carrega (`A Limpar → A Regressar à Base → A Carregar → Estacionado`), mesmo que a tarefa tenha sido concluída | É mais simples (o algoritmo só tem um caminho no fim) e mais realista (os robots de limpeza verdadeiros voltam sempre à estação). Cada tarefa começa com o robot na Base, com 100% de bateria e 0% de depósito. |
+| Fim de cada sessão de limpeza         | **Decisão revista outra vez (28/12):** o robot volta **sempre** à base. Se a tarefa foi **interrompida** (bateria crítica ou depósito cheio), carrega e esvazia sozinho (`A Regressar à Base → A Carregar → Estacionado`). Se a **concluiu**, fica `Estacionado` com a bateria e o depósito que tem (`A Regressar à Base → Estacionado`). Também se pode carregar à mão (botão Carregar) | **17/12:** decidimos carregar sempre, por ser mais simples. **28/12:** ao testar a GUI, vimos que assim os robots começavam todas as tarefas a 100%, e só a Lavagem do Open Space chegava a ser interrompida: o aviso de bateria fraca quase nunca aparecia e o "depósito cheio" nunca. Agora a bateria desce de tarefa em tarefa, como num robot real, e o enunciado é cumprido à letra: "bateria crítica ou depósito cheio → regressa automaticamente à base". |
 | Bateria acaba / depósito enche a meio | A tarefa volta a `Pendente` com o progresso guardado, e este ou outro robot retoma-a                                                    | Com "Falhada", as áreas grandes (ex.: lavar o Open Space) nunca ficariam limpas. O enunciado fala em fazer "pelo menos uma parte".                                                                             |
 | Trabalho feito aos bocados            | Tabela `sessoes` (um início e um fim por cada bocado)                                                                                   | Uma tarefa pode ter várias sessões, e as horas reais de cada robot não incluem o tempo a carregar.                                                                                                             |
 | Avaria a meio da tarefa               | Robot `Com Avaria` e tarefa `Falhada`, **com a `data_fim` preenchida**. Grava-se sempre um alerta `Avaria`, com uma **descrição opcional** (ex.: "roda presa") (`marcar_avaria(id_robot, descricao=None)`) | Uma avaria é um problema real, ao contrário de falta de bateria, que é normal. A tarefa falhada também terminou, por isso a `data_fim` diz quando falhou, o que é útil nos relatórios. A descrição dá mais informação no mapa de alertas, mas é opcional para não obrigar a escrever nada. |

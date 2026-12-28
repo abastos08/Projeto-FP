@@ -57,12 +57,16 @@ COMPATIBILIDADE = {
 
 # Máquina de estados do robot (ver o diagrama no PLANO.md):
 # estado atual -> lista de estados para onde pode ir. O que não está na lista é proibido.
-# No fim de cada sessão de limpeza o robot volta SEMPRE à base e carrega,
-# por isso "A Limpar" não passa diretamente para "Estacionado".
+# No fim de cada sessão de limpeza o robot volta SEMPRE à base (por isso
+# "A Limpar" não passa diretamente para "Estacionado"). Na base:
+#   - se a tarefa foi interrompida (bateria crítica / depósito cheio), carrega:
+#     A Regressar à Base -> A Carregar -> Estacionado;
+#   - se a concluiu, fica com a bateria que tem (decisão revista a 28/12):
+#     A Regressar à Base -> Estacionado.
 TRANSICOES_ROBOT = {
     "Estacionado":        ["A Limpar", "A Carregar", "Com Avaria"],
     "A Limpar":           ["A Regressar à Base", "Com Avaria"],
-    "A Regressar à Base": ["A Carregar", "Com Avaria"],
+    "A Regressar à Base": ["A Carregar", "Estacionado", "Com Avaria"],
     "A Carregar":         ["Estacionado", "Com Avaria"],
     "Com Avaria":         ["Estacionado"],
 }

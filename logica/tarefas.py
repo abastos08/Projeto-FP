@@ -291,8 +291,10 @@ def trabalhar(id_tarefa, hora_inicio=None):
            - não fez    -> tarefa volta a 'Pendente' (guarda o progresso,
                            fica sem robot) e grava um alerta
                            ('Bateria fraca' ou 'Depósito cheio');
-      6. em AMBOS os casos o robot regressa à base, carrega e esvazia
-         (decisão da dupla): fica 'Estacionado', 100% e depósito vazio.
+      6. o robot regressa SEMPRE à base e fica 'Estacionado':
+           - se concluiu, com a bateria e o depósito que lhe restam;
+           - se foi interrompido, depois de carregar e esvaziar
+             (decisão revista a 28/12, ver PLANO.md).
 
     Tudo é gravado na mesma transação: ou fica tudo gravado, ou nada.
 
@@ -401,10 +403,22 @@ def trabalhar(id_tarefa, hora_inicio=None):
             tarefa.mudar_estado("Pendente")
             tarefa.id_robot = None
 
-        # 6. O robot volta SEMPRE à base, carrega e esvazia (decisão da dupla):
-        #    A Limpar -> A Regressar à Base -> A Carregar -> Estacionado
+        # 6. O robot volta SEMPRE à base (decisão revista a 28/12, ver PLANO.md)
         robot.mudar_estado("A Regressar à Base")
-        robot.carregar_e_esvaziar()
+        if fracao == 1:
+            # Concluiu: fica Estacionado na base com a bateria e o depósito que
+            # lhe restam (só carrega quando precisa, ou com o botão Carregar).
+            # A Regressar à Base -> Estacionado
+            robot.mudar_estado("Estacionado")
+            robot.localizacao = config.LOCAL_BASE
+            # Proteção contra os floats: a conta pode dar 100.0000000001, e a
+            # BD recusa (CHECK deposito BETWEEN 0 AND 100)
+            robot.deposito = min(robot.deposito, config.DEPOSITO_CHEIO)
+        else:
+            # Parou com a bateria crítica ou o depósito cheio: regressa
+            # automaticamente à base, carrega e esvazia (como diz o enunciado).
+            # A Regressar à Base -> A Carregar -> Estacionado
+            robot.carregar_e_esvaziar()
 
         # 7. GRAVAR tudo e confirmar de uma vez (tudo ou nada)
         sessoes_bd.inserir_sessao(
@@ -436,8 +450,8 @@ def trabalhar(id_tarefa, hora_inicio=None):
 # CANCELAR UMA TAREFA
 # ===========================================================================
 # Uma tarefa Pendente ou Em Execução pode ser cancelada (ver TRANSICOES_TAREFA).
-# Se estava Em Execução, o robot dela fica livre: volta à base, carrega e
-# esvazia, como no fim do trabalhar(). Testes: testar_cancelar_tarefa().
+# Se estava Em Execução, o robot dela fica livre: volta à base e fica
+# Estacionado (sem carregar). Testes: testar_cancelar_tarefa().
 # ===========================================================================
 
 
@@ -445,8 +459,8 @@ def cancelar_tarefa(id_tarefa):
     """
     Cancela uma tarefa 'Pendente' ou 'Em Execução' (passa a 'Cancelada').
 
-    Se a tarefa estava 'Em Execução', o robot que a fazia regressa à base,
-    carrega e esvazia, e fica 'Estacionado' (pronto para outra tarefa).
+    Se a tarefa estava 'Em Execução', o robot que a fazia regressa à base
+    e fica 'Estacionado' (pronto para outra tarefa), com a mesma bateria.
     O progresso já feito e as sessões ficam guardados (histórico).
 
     Parâmetros:
@@ -480,10 +494,13 @@ def cancelar_tarefa(id_tarefa):
         # 3. ALTERAR, com os métodos das classes (validam as transições)
         tarefa.mudar_estado("Cancelada")
         if robot is not None:
-            # O robot pára e volta SEMPRE à base (decisão da dupla):
-            # A Limpar -> A Regressar à Base -> A Carregar -> Estacionado
+            # O robot pára e volta à base, sem carregar: ainda não tinha
+            # trabalhado (as sessões só acontecem no trabalhar), por isso
+            # tem a mesma bateria com que começou.
+            # A Limpar -> A Regressar à Base -> Estacionado
             robot.mudar_estado("A Regressar à Base")
-            robot.carregar_e_esvaziar()
+            robot.mudar_estado("Estacionado")
+            robot.localizacao = config.LOCAL_BASE
 
         # 4. GRAVAR tudo e confirmar de uma vez (tudo ou nada)
         tarefas_bd.atualizar_tarefa(ligacao, tarefa)

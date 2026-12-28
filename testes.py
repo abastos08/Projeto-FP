@@ -895,6 +895,14 @@ def testar_trabalhar():
     assert t.data_inicio == "2026-12-15 10:00:00"         # não muda na 2.ª sessão
     assert t.data_fim.startswith("2026-12-15 16:05")      # o PLANO arredonda para 16:06
 
+    # Concluiu: o robot volta à base mas NÃO carrega (decisão revista a 28/12).
+    # Fica com os números do PLANO: 100 - 44 = 56% e 0 + 12.6 = 12.6%
+    r = robots.obter_robot(id_r001)
+    assert r.estado == "Estacionado"
+    assert r.localizacao == config.LOCAL_BASE
+    assert round(r.bateria, 1) == 56.0
+    assert round(r.deposito, 1) == 12.6
+
     # O que ficou gravado: 2 sessões e 1 alerta
     ligacao = obter_ligacao()
     try:
@@ -947,6 +955,29 @@ def testar_trabalhar():
         ligacao.close()
     assert len(sessoes) == 2
     assert sessoes[1]["inicio"] == sessoes[0]["fim"]      # a 2.ª começa quando a 1.ª acaba
+
+    # --- 6. A bateria vai descendo de tarefa em tarefa (decisão revista a 28/12) ---
+    # Um Híbrido a 100% lava 3 divisões pequenas seguidas, sem carregar à mão:
+    #   Receção (40 m²): gasta 28% -> fica 72%   (concluída, não carrega)
+    #   Corredor (50 m²): gasta 35% -> fica 37%  (concluída, não carrega)
+    #   Escritório A (30 m²): precisava de 21%, mas só tem 17% utilizáveis
+    #   -> pára a meio com "Bateria fraca", e aí sim carrega sozinho.
+    bd_nova()
+    id_robot = robots.adicionar_robot("Híbrido")
+    divisoes = [(1, "2026-12-20 09:00:00"), (8, "2026-12-20 10:00:00"), (2, "2026-12-20 12:00:00")]
+    resumos = []
+    for id_divisao, hora in divisoes:
+        id_tarefa = tarefas.criar_tarefa("Lavagem", id_divisao)
+        tarefas.atribuir_tarefa(id_tarefa, id_robot)
+        resumos.append(tarefas.trabalhar(id_tarefa, hora))
+        if len(resumos) == 1:
+            assert round(robots.obter_robot(id_robot).bateria, 1) == 72.0
+        elif len(resumos) == 2:
+            assert round(robots.obter_robot(id_robot).bateria, 1) == 37.0
+    assert resumos[0]["concluida"] and resumos[1]["concluida"]
+    assert resumos[2]["concluida"] is False
+    assert resumos[2]["motivo"] == "Bateria fraca"
+    assert robots.obter_robot(id_robot).bateria == config.BATERIA_MAXIMA   # carregou sozinho
     print("  ✅ logica/tarefas.py: trabalhar (exemplo do R001)")
 
 
