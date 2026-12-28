@@ -373,24 +373,31 @@ class EcraRelatorios:
     # -----------------------------------------------------------------------
 
     def mostrar_manutencao(self):
-        """Mapa extra: robots que já passaram as horas de trabalho da revisão."""
+        """Mapa extra: horas de cada robot desde a última revisão e quanto falta."""
         linhas = relatorios.mapa_manutencao()
         self.mapa_atual = "manutencao"
 
         self.preparar_tabela(
             "Manutenção preventiva",
-            f"Um robot deve ir à revisão quando passa as {config.HORAS_MANUTENCAO} horas "
-            "de trabalho acumuladas (todas as sessões, sem datas).",
-            [("robot", "Robot", 120, "w"),
-             ("modelo", "Modelo", 160, "w"),
-             ("horas", "Horas acumuladas", 150, "center"),
-             ("falta", "Falta para a revisão", 160, "center"),
-             ("situacao", "Situação", 200, "w")],
+            f"Quando um robot passa as {config.HORAS_MANUTENCAO} horas de trabalho desde a "
+            "última revisão, fica 'Com Avaria' sozinho. A revisão faz-se com o botão "
+            "Reparar (separador Robots).",
+            [("robot", "Robot", 90, "w"),
+             ("modelo", "Modelo", 130, "w"),
+             ("estado", "Estado", 140, "w"),
+             ("ultima", "Última revisão/avaria", 160, "center"),
+             ("horas", "Horas desde então", 140, "center"),
+             ("falta", "Falta", 90, "center"),
+             ("situacao", "Situação", 190, "w")],
         )
 
         a_rever = 0
         for linha in linhas:
-            if linha["precisa_revisao"]:
+            if linha["estado"] == "Com Avaria":
+                situacao = "⚠ À espera de Reparar"
+                etiqueta = ("atencao",)
+                a_rever = a_rever + 1
+            elif linha["precisa_revisao"]:
                 situacao = "⚠ Revisão recomendada"
                 etiqueta = ("atencao",)
                 a_rever = a_rever + 1
@@ -398,8 +405,9 @@ class EcraRelatorios:
                 situacao = "OK"
                 etiqueta = ()
             self.tabela.insert("", "end", tags=etiqueta, values=(
-                self.texto_robot(linha["id_robot"]), linha["modelo"],
+                self.texto_robot(linha["id_robot"]), linha["modelo"], linha["estado"],
+                self.formatar_data(linha["ultima_revisao"]),
                 relatorios.formatar_minutos(linha["minutos"]),
                 relatorios.formatar_minutos(linha["minutos_em_falta"]), situacao))
 
-        self.resumo.config(text=f"{a_rever} de {len(linhas)} robots precisam de revisão.")
+        self.resumo.config(text=f"{a_rever} de {len(linhas)} robots precisam de revisão ou reparação.")

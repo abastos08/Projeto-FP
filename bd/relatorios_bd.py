@@ -159,27 +159,52 @@ def alertas_com_modelo(ligacao, data_inicio, data_fim):
 
 
 # ===========================================================================
-# EXTRA: MANUTENÇÃO PREVENTIVA (horas acumuladas de cada robot)
+# EXTRA: MANUTENÇÃO PREVENTIVA (horas desde a última avaria/revisão)
+# ===========================================================================
+# Uma revisão é feita com o botão Reparar, depois de o robot ficar
+# 'Com Avaria' (sozinho, quando passa as horas, ou por uma avaria a sério).
+# Por isso, "horas desde a última revisão" = horas das sessões que
+# começaram DEPOIS do último alerta de 'Avaria' do robot.
 # ===========================================================================
 
-def minutos_totais_por_robot(ligacao):
+def data_ultima_avaria(ligacao, id_robot):
     """
-    Soma TODOS os minutos de trabalho de cada robot ativo (todo o histórico,
-    sem intervalo de datas). Os robots que nunca trabalharam também aparecem.
+    Devolve a data/hora do último alerta 'Avaria' deste robot (texto no
+    formato config.FORMATO_DATA), ou None se o robot nunca avariou.
+    """
+    # MAX(data_hora) dá a data mais recente; NULL (None) se não houver nenhuma
+    cursor = ligacao.execute(
+        "SELECT MAX(data_hora) AS ultima FROM alertas WHERE id_robot = ? AND tipo = ?",
+        (id_robot, "Avaria"),
+    )
+    return cursor.fetchone()["ultima"]
+
+
+def minutos_trabalho_desde(ligacao, id_robot, desde):
+    """
+    Soma os minutos das sessões deste robot que começaram depois de 'desde'.
+
+    Parâmetros:
+        ligacao: ligação à BD já aberta
+        id_robot (int): o robot
+        desde (str ou None): data/hora no formato config.FORMATO_DATA;
+                             se for None, soma TODAS as sessões do robot
 
     Devolve:
-        list: dicionários com id_robot, modelo e minutos (None se o robot
-              nunca trabalhou: o SUM de nenhuma linha dá NULL)
+        float ou None: os minutos (None se não houver nenhuma sessão,
+                       porque o SUM de nenhuma linha dá NULL)
     """
-    # LEFT JOIN, como no mapa das áreas: um robot sem sessões não desaparece.
-    # Aqui a 1.ª tabela é a dos robots, porque queremos uma linha por robot.
-    # WHERE r.ativo = 1: um robot removido já não precisa de manutenção.
-    cursor = ligacao.execute(
-        "SELECT r.id AS id_robot, r.modelo, "
-        "       SUM((julianday(s.fim) - julianday(s.inicio)) * 24 * 60) AS minutos "
-        "FROM robots r LEFT JOIN sessoes s ON s.id_robot = r.id "
-        "WHERE r.ativo = 1 "
-        "GROUP BY r.id, r.modelo "
-        "ORDER BY r.id"
-    )
-    return [dict(linha) for linha in cursor.fetchall()]
+    # Duas versões da consulta: com e sem o filtro da data
+    if desde is None:
+        cursor = ligacao.execute(
+            "SELECT SUM((julianday(fim) - julianday(inicio)) * 24 * 60) AS minutos "
+            "FROM sessoes WHERE id_robot = ?",
+            (id_robot,),
+        )
+    else:
+        cursor = ligacao.execute(
+            "SELECT SUM((julianday(fim) - julianday(inicio)) * 24 * 60) AS minutos "
+            "FROM sessoes WHERE id_robot = ? AND inicio > ?",
+            (id_robot, desde),
+        )
+    return cursor.fetchone()["minutos"]

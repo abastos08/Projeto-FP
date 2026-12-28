@@ -5,7 +5,7 @@ Os 4 relatórios ("mapas") pedidos no enunciado (camada 'logica').
     2. mapa_areas()                          áreas mais limpas / que precisam de atenção
     3. mapa_eficiencia(agrupar_por)          tempo médio por modelo ou por divisão
     4. mapa_alertas(data_inicio, data_fim)   alertas por robot
-    +  mapa_manutencao()                     extra: robots que precisam de revisão
+    +  mapa_manutencao()                     extra: horas desde a última revisão
 
 Todos olham para o HISTÓRICO (sessões, tarefas concluídas e alertas).
 Valida os dados do utilizador (as datas), chama as consultas de
@@ -19,6 +19,7 @@ import datetime
 import config
 from bd.ligacao import obter_ligacao
 from bd import relatorios_bd
+from bd import robots_bd
 
 
 # ===========================================================================
@@ -305,44 +306,64 @@ def mapa_alertas(data_inicio, data_fim):
 # ===========================================================================
 # EXTRA (valorização): MANUTENÇÃO PREVENTIVA
 # ===========================================================================
+# Decisão da dupla (28/12): quando um robot passa config.HORAS_MANUTENCAO
+# horas de trabalho desde a última revisão, o trabalhar() põe-no 'Com Avaria'
+# e grava um alerta 'Avaria' ("Revisão preventiva"). A revisão faz-se com o
+# botão Reparar. Por isso, a última revisão é o último alerta de Avaria.
+# ===========================================================================
+
+def minutos_desde_ultima_revisao(ligacao, id_robot):
+    """
+    Quantos minutos trabalhou o robot desde a última avaria/revisão
+    (ou desde sempre, se nunca avariou)?
+
+    Recebe a ligação já aberta, porque também é usada DENTRO da transação
+    do trabalhar() (para contar a sessão que acabou de ser gravada).
+
+    Devolve:
+        tuple: (minutos, data_ultima_revisao); minutos é 0 se não trabalhou,
+               e a data é None se o robot nunca avariou
+    """
+    ultima = relatorios_bd.data_ultima_avaria(ligacao, id_robot)
+    minutos = relatorios_bd.minutos_trabalho_desde(ligacao, id_robot, ultima)
+    if minutos is None:          # não houve nenhuma sessão desde então
+        minutos = 0
+    return minutos, ultima
+
 
 def mapa_manutencao():
     """
-    Que robots precisam de manutenção preventiva?
-
-    Um robot precisa de revisão quando as suas horas de trabalho acumuladas
-    (todas as sessões, desde sempre) passam config.HORAS_MANUTENCAO.
+    Quantas horas trabalhou cada robot desde a última revisão, e quanto
+    falta para a próxima?
 
     Devolve:
         list: um dicionário por robot ativo (por ordem do id), com id_robot,
-              modelo, minutos, precisa_revisao (bool) e minutos_em_falta
-              (quanto falta até à revisão; 0 se já precisa).
+              modelo, estado, minutos (desde a última revisão),
+              ultima_revisao (str ou None), precisa_revisao (bool)
+              e minutos_em_falta (0 se já precisa).
     """
     ligacao = obter_ligacao()
     try:
-        linhas = relatorios_bd.minutos_totais_por_robot(ligacao)
+        resultado = []
+        limite = config.HORAS_MANUTENCAO * 60   # o limite em minutos
+        for robot in robots_bd.listar_robots(ligacao):   # só os ativos
+            minutos, ultima = minutos_desde_ultima_revisao(ligacao, robot.id)
+
+            precisa_revisao = minutos > limite
+            if precisa_revisao:
+                em_falta = 0
+            else:
+                em_falta = limite - minutos
+
+            resultado.append({
+                "id_robot": robot.id,
+                "modelo": robot.modelo,
+                "estado": robot.estado,
+                "minutos": minutos,
+                "ultima_revisao": ultima,
+                "precisa_revisao": precisa_revisao,
+                "minutos_em_falta": em_falta,
+            })
     finally:
         ligacao.close()
-
-    limite = config.HORAS_MANUTENCAO * 60   # o limite em minutos
-
-    resultado = []
-    for linha in linhas:
-        minutos = linha["minutos"]
-        if minutos is None:                  # nunca trabalhou
-            minutos = 0
-
-        precisa_revisao = minutos > limite
-        if precisa_revisao:
-            em_falta = 0
-        else:
-            em_falta = limite - minutos
-
-        resultado.append({
-            "id_robot": linha["id_robot"],
-            "modelo": linha["modelo"],
-            "minutos": minutos,
-            "precisa_revisao": precisa_revisao,
-            "minutos_em_falta": em_falta,
-        })
     return resultado

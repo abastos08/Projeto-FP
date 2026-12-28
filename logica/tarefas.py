@@ -17,6 +17,8 @@ from bd import robots_bd
 # Usados pelo trabalhar() (no fim do ficheiro): grava a sessão e o alerta
 from bd import sessoes_bd
 from bd import alertas_bd
+# Usado pelo trabalhar() para a revisão preventiva (horas desde a última revisão)
+from logica import relatorios
 
 
 def criar_tarefa(tipo, id_divisao):
@@ -211,10 +213,11 @@ def atribuir_tarefa(id_tarefa, id_robot):
 # ===========================================================================
 # TRABALHAR NUMA TAREFA (o algoritmo da Parte 1 do PLANO.md)
 # ===========================================================================
-# Está dividido em 3 funções, para cada uma fazer só uma coisa:
+# Está dividido em 4 funções, para cada uma fazer só uma coisa:
 #   - calcular_custos()  : só contas. Quanto custa a tarefa TODA?
 #   - calcular_fracao()  : só contas. Que parte da tarefa o robot consegue fazer?
-#   - trabalhar()        : usa as duas, altera o robot e a tarefa, e grava na BD.
+#   - enviar_para_revisao_se_precisa() : extra. Passou as horas? Vai à revisão.
+#   - trabalhar()        : usa as outras, altera o robot e a tarefa, e grava na BD.
 # As duas primeiras não mexem na BD, por isso testam-se com números simples
 # (o exemplo do R001 no PLANO.md). Testes: testar_trabalhar() no testes.py.
 # ===========================================================================
@@ -277,6 +280,39 @@ def calcular_fracao(bateria_utilizavel, bateria_precisa, espaco_deposito, deposi
     return fracao, motivo
 
 
+def enviar_para_revisao_se_precisa(ligacao, robot, data_hora):
+    """
+    Revisão preventiva (valorização): se o robot já trabalhou MAIS do que
+    config.HORAS_MANUTENCAO horas desde a última revisão, fica 'Com Avaria'
+    (fora de serviço) e grava-se um alerta 'Avaria' com a descrição
+    "Revisão preventiva". A revisão faz-se depois com o botão Reparar.
+
+    É chamada pelo trabalhar(), no fim de cada sessão, DENTRO da sua
+    transação: por isso recebe a ligação e não faz commit (se algo falhar,
+    o trabalhar() desfaz tudo). Só altera o objeto robot; quem o grava
+    é o trabalhar().
+
+    Parâmetros:
+        ligacao: a ligação do trabalhar(), já com a sessão nova gravada
+        robot (Robot): o robot, já Estacionado na base
+        data_hora (str): quando a sessão acabou (é a hora do alerta)
+
+    Devolve:
+        bool: True se o robot foi para revisão, False se não precisava
+    """
+    # A função devolve (minutos, data da última revisão); aqui só usamos os minutos
+    minutos, ultima = relatorios.minutos_desde_ultima_revisao(ligacao, robot.id)
+    if minutos <= config.HORAS_MANUTENCAO * 60:
+        return False
+
+    # Estacionado -> Com Avaria (transição permitida no TRANSICOES_ROBOT)
+    robot.mudar_estado("Com Avaria")
+    descricao = (f"Revisão preventiva: {relatorios.formatar_minutos(minutos)} de trabalho "
+                 f"(limite: {config.HORAS_MANUTENCAO} h)")
+    alertas_bd.inserir_alerta(ligacao, robot.id, "Avaria", data_hora, descricao)
+    return True
+
+
 def trabalhar(id_tarefa, hora_inicio=None):
     """
     Faz UMA sessão de trabalho numa tarefa 'Em Execução' (já atribuída com
@@ -294,7 +330,9 @@ def trabalhar(id_tarefa, hora_inicio=None):
       6. o robot regressa SEMPRE à base e fica 'Estacionado':
            - se concluiu, com a bateria e o depósito que lhe restam;
            - se foi interrompido, depois de carregar e esvaziar
-             (decisão revista a 28/12, ver PLANO.md).
+             (decisão revista a 28/12, ver PLANO.md);
+      7. extra: se o robot passou as horas da revisão preventiva,
+         fica 'Com Avaria' até ser reparado (enviar_para_revisao_se_precisa).
 
     Tudo é gravado na mesma transação: ou fica tudo gravado, ou nada.
 
@@ -309,7 +347,8 @@ def trabalhar(id_tarefa, hora_inicio=None):
     Devolve:
         dict com o resumo da sessão, para a GUI mostrar:
           {"concluida": True/False, "percentagem_feita": 47.6,
-           "minutos": 114.3, "motivo": None / "Bateria fraca" / "Depósito cheio"}
+           "minutos": 114.3, "motivo": None / "Bateria fraca" / "Depósito cheio",
+           "revisao": True/False (se o robot foi para revisão preventiva)}
 
     Lança:
         ValueError: se a tarefa não existir, se não estiver 'Em Execução',
@@ -427,6 +466,9 @@ def trabalhar(id_tarefa, hora_inicio=None):
         if motivo is not None:
             # O alerta fica com a hora em que o robot parou (o fim da sessão)
             alertas_bd.inserir_alerta(ligacao, robot.id, motivo, texto_fim)
+        # 8. REVISÃO PREVENTIVA (extra): depois de gravar a sessão, para ela
+        # também contar nas horas. Pode pôr o robot 'Com Avaria'.
+        foi_para_revisao = enviar_para_revisao_se_precisa(ligacao, robot, texto_fim)
         tarefas_bd.atualizar_tarefa(ligacao, tarefa)
         robots_bd.atualizar_robot(ligacao, robot)
         ligacao.commit()
@@ -443,6 +485,7 @@ def trabalhar(id_tarefa, hora_inicio=None):
         "percentagem_feita": percentagem_feita,
         "minutos": minutos,
         "motivo": motivo,
+        "revisao": foi_para_revisao,   # True se o robot foi para revisão
     }
 
 

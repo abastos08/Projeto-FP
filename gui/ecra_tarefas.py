@@ -279,6 +279,10 @@ class EcraTarefas:
                      f"em {resumo['minutos']:.0f} minutos.\n"
                      "A tarefa voltou a Pendente com o progresso guardado, e o robot "
                      "foi carregar à base. Atribua-a de novo para continuar.")
+        if resumo["revisao"]:
+            texto = (texto + f"\n\n⚠ O robot passou as {config.HORAS_MANUTENCAO} horas de trabalho "
+                     "e foi para revisão preventiva: fica 'Com Avaria' até carregar em "
+                     "Reparar no separador Robots.")
         messagebox.showinfo("Resultado da sessão", texto)
         self.mostrar_mensagem(texto.split("\n")[0])   # só a 1.ª linha do texto
 

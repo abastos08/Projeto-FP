@@ -1261,8 +1261,12 @@ def testar_mapa_manutencao():
 
     assert linhas[0]["precisa_revisao"] is True                  # 4h00 > 3h
     assert linhas[0]["minutos_em_falta"] == 0
-    assert linhas[1]["precisa_revisao"] is False                 # 1h45
-    assert round(linhas[1]["minutos_em_falta"]) == 75            # 180 - 105
+    assert linhas[0]["ultima_revisao"] is None                   # nunca avariou: conta tudo
+    # O R002 trabalhou 1h45, mas avariou DEPOIS (15:00): a avaria conta como
+    # revisão, por isso as horas recomeçam do 0
+    assert linhas[1]["ultima_revisao"] == "2026-12-16 15:00:00"
+    assert linhas[1]["minutos"] == 0
+    assert linhas[1]["minutos_em_falta"] == 180
     assert linhas[2]["minutos"] == 0                             # nunca trabalhou: 0 e não None
     assert linhas[2]["minutos_em_falta"] == 180
     print("  ✅ logica/relatorios.py: mapa_manutencao")
@@ -1304,6 +1308,73 @@ def testar_listar_avisos():
     print("  ✅ logica/robots.py: listar_avisos")
 
 
+def testar_revisao_automatica():
+    """
+    Extra: um robot que passa as horas da manutenção fica 'Com Avaria'
+    sozinho (revisão preventiva); depois de Reparar, as horas recomeçam do 0.
+    """
+    # Limite baixado para 3 h só durante este teste (repõe-se sempre no finally)
+    limite_original = config.HORAS_MANUTENCAO
+    config.HORAS_MANUTENCAO = 3
+    try:
+        bd_nova()
+        id_robot = robots.adicionar_robot("Híbrido")
+        por_bateria_e_deposito(id_robot, 60, 0)
+        id_tarefa = tarefas.criar_tarefa("Lavagem", 4)             # Open Space: 4h00 no total
+
+        # Sessão 1: 1h54 de trabalho, ainda abaixo das 3 h -> não vai à revisão
+        tarefas.atribuir_tarefa(id_tarefa, id_robot)
+        resumo = tarefas.trabalhar(id_tarefa, "2026-12-15 10:00:00")
+        assert resumo["revisao"] is False
+        assert robots.obter_robot(id_robot).estado == "Estacionado"
+
+        # Sessão 2: conclui, e passa as 3 h (4h00) -> vai à revisão
+        tarefas.atribuir_tarefa(id_tarefa, id_robot)
+        resumo = tarefas.trabalhar(id_tarefa, "2026-12-15 14:00:00")
+        assert resumo["concluida"] is True                         # a tarefa não é prejudicada
+        assert resumo["revisao"] is True
+        assert ler_tarefa(id_tarefa).estado == "Concluída"
+        robot = robots.obter_robot(id_robot)
+        assert robot.estado == "Com Avaria"
+        assert robot.localizacao == config.LOCAL_BASE              # já tinha voltado à base
+
+        # Ficou um alerta Avaria com a descrição da revisão, à hora do fim da sessão
+        ligacao = obter_ligacao()
+        try:
+            alertas = alertas_bd.listar_alertas(ligacao, "2026-12-15", "2026-12-15")
+        finally:
+            ligacao.close()
+        assert len(alertas) == 2                                   # Bateria fraca + Avaria
+        assert alertas[1]["tipo"] == "Avaria"
+        assert alertas[1]["descricao"].startswith("Revisão preventiva: 4h00")
+        assert alertas[1]["data_hora"].startswith("2026-12-15 16:05")
+
+        # Com Avaria não recebe tarefas (a regra de sempre)
+        id_outra = tarefas.criar_tarefa("Lavagem", 1)              # Receção: 1h20
+        assert deu_value_error(tarefas.atribuir_tarefa, id_outra, id_robot)
+
+        # O mapa já conta do 0 (a revisão "começou"), e o robot aparece Com Avaria
+        linha = relatorios.mapa_manutencao()[0]
+        assert linha["estado"] == "Com Avaria"
+        assert linha["minutos"] == 0
+
+        # Reparar = fazer a revisão: fica pronto, e trabalha outra vez
+        robots.reparar_robot(id_robot)
+        assert robots.obter_robot(id_robot).estado == "Estacionado"
+        tarefas.atribuir_tarefa(id_outra, id_robot)
+        resumo = tarefas.trabalhar(id_outra, "2026-12-16 09:00:00")
+        assert resumo["revisao"] is False                          # 1h20 desde a revisão < 3 h
+        linha = relatorios.mapa_manutencao()[0]
+        assert round(linha["minutos"]) == 80                       # só conta depois da revisão
+        assert robots.obter_robot(id_robot).estado == "Estacionado"
+    finally:
+        config.HORAS_MANUTENCAO = limite_original
+
+    # Com o limite verdadeiro (10 h), o exemplo do R001 não vai à revisão
+    # (o testar_trabalhar já o prova, porque o robot acaba Estacionado)
+    print("  ✅ logica/tarefas.py: revisão preventiva automática")
+
+
 # ---------------------------------------------------------------------------
 # Correr tudo
 # ---------------------------------------------------------------------------
@@ -1335,6 +1406,7 @@ def correr_todos():
     testar_mapa_alertas()
     testar_mapa_manutencao()
     testar_listar_avisos()
+    testar_revisao_automatica()
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
     os.remove(CAMINHO_BD_TESTES)
