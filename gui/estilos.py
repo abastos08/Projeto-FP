@@ -1,5 +1,5 @@
 """
-Aspeto visual da interface (camada 'gui'): tema, cores e letras.
+Aspeto visual da interface (camada 'gui'): cores, letras e estilos ttk.
 
 Está tudo aqui, num só sítio, para todos os ecrãs terem o mesmo aspeto.
 Para mudar uma cor (ex.: a dos robots avariados), basta mudar este ficheiro.
@@ -12,10 +12,10 @@ from tkinter import ttk
 # ---------------------------------------------------------------------------
 
 COR_FUNDO = "#f4f6f8"        # fundo das janelas
-COR_PRIMARIA = "#1f6feb"     # azul dos títulos e dos números dos cartões
-COR_TEXTO_SUAVE = "#57606a"  # cinzento das legendas e da barra de estado
+COR_PRIMARIA = "#1f6feb"     # azul dos títulos e do botão principal
+COR_TEXTO_SUAVE = "#57606a"  # cinzento das explicações e das mensagens
 
-# Cor de fundo das linhas da tabela, conforme o estado do robot.
+# Cor de fundo das linhas da tabela dos robots, conforme o estado.
 # São cores claras, para o texto preto continuar fácil de ler.
 CORES_ESTADO_ROBOT = {
     "Estacionado":        "#dafbe1",   # verde: livre, pronto a trabalhar
@@ -25,23 +25,32 @@ CORES_ESTADO_ROBOT = {
     "Com Avaria":         "#ffebe9",   # vermelho: precisa de reparação
 }
 
+# O mesmo para a tabela das tarefas
+CORES_ESTADO_TAREFA = {
+    "Pendente":    "#fff8c5",   # amarelo: à espera de um robot
+    "Em Execução": "#ddf4ff",   # azul: a ser feita
+    "Concluída":   "#dafbe1",   # verde: feita
+    "Cancelada":   "#eaeef2",   # cinzento: já não interessa
+    "Falhada":     "#ffebe9",   # vermelho: o robot avariou
+}
+
 # ---------------------------------------------------------------------------
 # Letras (família, tamanho, estilo)
 # ---------------------------------------------------------------------------
 
 LETRA_TITULO = ("Helvetica", 16, "bold")
-LETRA_NUMERO_CARTAO = ("Helvetica", 20, "bold")
 LETRA_NORMAL = ("Helvetica", 11)
 LETRA_NEGRITO = ("Helvetica", 11, "bold")
 
 
 def aplicar_estilo(janela):
     """
-    Aplica o tema e os estilos ttk a toda a aplicação.
+    Aplica as cores e as letras a toda a aplicação. É chamada uma vez,
+    pela janela principal, antes de se criarem os ecrãs.
 
-    Usamos o tema 'clam' porque é igual em macOS, Windows e Linux (o Ivo usa
-    Windows) e porque, ao contrário do tema por defeito do macOS, deixa pintar
-    o fundo das linhas da Treeview (as cores por estado).
+    Usamos o tema 'clam' porque fica igual em macOS e Windows (o Ivo usa
+    Windows) e porque, ao contrário do tema do macOS, deixa pintar o
+    fundo das linhas da tabela (as cores por estado).
 
     Parâmetros:
         janela: a janela principal (tk.Tk)
@@ -51,31 +60,27 @@ def aplicar_estilo(janela):
     estilo = ttk.Style(janela)
     estilo.theme_use("clam")
 
-    # Estilos base: Frames e Labels com o mesmo fundo da janela
+    # Estilos base: valem para TODOS os widgets desse tipo
     estilo.configure("TFrame", background=COR_FUNDO)
     estilo.configure("TLabel", background=COR_FUNDO, font=LETRA_NORMAL)
     estilo.configure("TButton", font=LETRA_NORMAL, padding=(10, 5))
     estilo.configure("TNotebook", background=COR_FUNDO)
     estilo.configure("TNotebook.Tab", font=LETRA_NEGRITO, padding=(16, 6))
+    estilo.configure("TLabelframe", background=COR_FUNDO)
+    estilo.configure("TLabelframe.Label", background=COR_FUNDO,
+                     font=LETRA_NEGRITO, foreground=COR_PRIMARIA)
 
     # Estilos com nome próprio ("Nome.TTipo"): só os widgets que os pedirem
-    # com style="..." ficam assim (ex.: ttk.Label(..., style="Titulo.TLabel")).
+    # com style="..." ficam assim. Ex.: ttk.Label(..., style="Titulo.TLabel")
     estilo.configure("Titulo.TLabel", font=LETRA_TITULO, foreground=COR_PRIMARIA)
     estilo.configure("Suave.TLabel", foreground=COR_TEXTO_SUAVE)
-    estilo.configure("Cartao.TFrame", background="white", relief="solid", borderwidth=1)
-    estilo.configure("CartaoTexto.TLabel", background="white", foreground=COR_TEXTO_SUAVE)
-    estilo.configure("CartaoNumero.TLabel", background="white",
-                     foreground=COR_PRIMARIA, font=LETRA_NUMERO_CARTAO)
-    estilo.configure("Barra.TLabel", background="#e6e9ed",
-                     foreground=COR_TEXTO_SUAVE, padding=(10, 4))
 
-    # Botão de destaque (a ação principal do ecrã, ex.: "Adicionar")
+    # Botão de destaque (a ação principal de cada ecrã): azul com letra branca
     estilo.configure("Destaque.TButton", font=LETRA_NEGRITO,
                      background=COR_PRIMARIA, foreground="white")
-    # map: muda a cor conforme o estado do botão (rato por cima, desativado)
-    estilo.map("Destaque.TButton",
-               background=[("disabled", "#9fb7e0"), ("active", "#1858c4")])
+    # map: cor diferente quando o rato está por cima do botão ("active")
+    estilo.map("Destaque.TButton", background=[("active", "#1858c4")])
 
-    # Tabela: linhas mais altas e cabeçalhos a negrito
+    # Tabelas: linhas mais altas (mais fáceis de ler) e cabeçalhos a negrito
     estilo.configure("Treeview", font=LETRA_NORMAL, rowheight=28)
     estilo.configure("Treeview.Heading", font=LETRA_NEGRITO)
