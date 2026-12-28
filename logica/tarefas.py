@@ -415,3 +415,69 @@ def trabalhar(id_tarefa, hora_inicio=None):
         "minutos": minutos,
         "motivo": motivo,
     }
+
+
+# ===========================================================================
+# CANCELAR UMA TAREFA
+# ===========================================================================
+# Uma tarefa Pendente ou Em Execução pode ser cancelada (ver TRANSICOES_TAREFA).
+# Se estava Em Execução, o robot dela fica livre: volta à base, carrega e
+# esvazia, como no fim do trabalhar(). Testes: testar_cancelar_tarefa().
+# ===========================================================================
+
+
+def cancelar_tarefa(id_tarefa):
+    """
+    Cancela uma tarefa 'Pendente' ou 'Em Execução' (passa a 'Cancelada').
+
+    Se a tarefa estava 'Em Execução', o robot que a fazia regressa à base,
+    carrega e esvazia, e fica 'Estacionado' (pronto para outra tarefa).
+    O progresso já feito e as sessões ficam guardados (histórico).
+
+    Parâmetros:
+        id_tarefa (int): o id da tarefa a cancelar
+
+    Lança:
+        ValueError: se a tarefa não existir, se tiver sido removida ou se
+                    já estiver num estado final (Concluída, Cancelada, Falhada)
+    """
+    ligacao = obter_ligacao()
+    try:
+        # 1. CARREGAR a tarefa (com a mesma ligação que vai gravar)
+        tarefa = tarefas_bd.obter_tarefa(ligacao, id_tarefa)
+
+        # 2. VALIDAR antes de alterar seja o que for
+        if tarefa is None or not tarefa.ativo:
+            raise ValueError(f"Não existe nenhuma tarefa ativa com id {id_tarefa}")
+        if not tarefa.pode_mudar_para("Cancelada"):
+            # A regra (só Pendente e Em Execução) está no TRANSICOES_TAREFA
+            raise ValueError(
+                f"A tarefa está '{tarefa.estado}' e já não pode ser cancelada."
+            )
+
+        # Se estava a ser feita, também é preciso o robot (para o libertar).
+        # Guardamos esta pergunta ANTES de mudar o estado da tarefa.
+        estava_em_execucao = tarefa.estado == "Em Execução"
+        robot = None
+        if estava_em_execucao:
+            robot = robots_bd.obter_robot(ligacao, tarefa.id_robot)
+
+        # 3. ALTERAR, com os métodos das classes (validam as transições)
+        tarefa.mudar_estado("Cancelada")
+        if robot is not None:
+            # O robot pára e volta SEMPRE à base (decisão da dupla):
+            # A Limpar -> A Regressar à Base -> A Carregar -> Estacionado
+            robot.mudar_estado("A Regressar à Base")
+            robot.carregar_e_esvaziar()
+
+        # 4. GRAVAR tudo e confirmar de uma vez (tudo ou nada)
+        tarefas_bd.atualizar_tarefa(ligacao, tarefa)
+        if robot is not None:
+            robots_bd.atualizar_robot(ligacao, robot)
+        ligacao.commit()
+    except Exception:
+        # Desfaz o que ficou a meio e volta a lançar o erro para a GUI.
+        ligacao.rollback()
+        raise
+    finally:
+        ligacao.close()

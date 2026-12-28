@@ -932,6 +932,48 @@ def testar_trabalhar():
     print("  ✅ logica/tarefas.py: trabalhar (exemplo do R001)")
 
 
+# ===========================================================================
+# CANCELAR UMA TAREFA (logica/tarefas.py, no fim do ficheiro)
+# ===========================================================================
+
+def testar_cancelar_tarefa():
+    """Cancelar: Pendente e Em Execução podem; estados finais, removidas e inexistentes não."""
+    bd_nova()
+    id_robot = robots.adicionar_robot("Híbrido")
+
+    # 1. Uma tarefa Pendente passa a Cancelada (não há robot para libertar)
+    id_pendente = tarefas.criar_tarefa("Aspiração", 1)
+    tarefas.cancelar_tarefa(id_pendente)
+    assert ler_tarefa(id_pendente).estado == "Cancelada"
+
+    # 2. Uma tarefa Em Execução passa a Cancelada, e o robot fica livre na Base
+    id_em_curso = tarefas.criar_tarefa("Lavagem", 4)
+    tarefas.atribuir_tarefa(id_em_curso, id_robot)
+    assert robots.obter_robot(id_robot).estado == "A Limpar"
+    tarefas.cancelar_tarefa(id_em_curso)
+    assert ler_tarefa(id_em_curso).estado == "Cancelada"
+    r = robots.obter_robot(id_robot)
+    assert r.estado == "Estacionado"
+    assert r.localizacao == config.LOCAL_BASE
+    assert r.esta_disponivel()                     # pode receber outra tarefa logo
+
+    # 3. Estados finais não se cancelam: já Cancelada e Concluída
+    assert deu_value_error(tarefas.cancelar_tarefa, id_em_curso)
+    id_concluida = tarefas.criar_tarefa("Aspiração", 7)   # 7 = WC, pequena: acaba numa sessão
+    tarefas.atribuir_tarefa(id_concluida, id_robot)
+    tarefas.trabalhar(id_concluida, "2026-12-15 09:00:00")
+    assert ler_tarefa(id_concluida).estado == "Concluída"
+    assert deu_value_error(tarefas.cancelar_tarefa, id_concluida)
+    assert ler_tarefa(id_concluida).estado == "Concluída"     # não mexeu
+
+    # 4. Removida e inexistente
+    id_removida = tarefas.criar_tarefa("Aspiração", 1)
+    tarefas.remover_tarefa(id_removida)
+    assert deu_value_error(tarefas.cancelar_tarefa, id_removida)
+    assert deu_value_error(tarefas.cancelar_tarefa, 999)
+    print("  ✅ logica/tarefas.py: cancelar_tarefa")
+
+
 # ---------------------------------------------------------------------------
 # Correr tudo
 # ---------------------------------------------------------------------------
@@ -955,6 +997,7 @@ def correr_todos():
     testar_atribuir_tarefa()
     testar_remover_tarefa()
     testar_trabalhar()   # o algoritmo principal: fica no fim porque usa quase tudo
+    testar_cancelar_tarefa()
 
     # Arrumar: a BD de testes não é precisa depois de os testes acabarem
     os.remove(CAMINHO_BD_TESTES)
