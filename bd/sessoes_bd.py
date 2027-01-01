@@ -7,7 +7,7 @@ de trabalho dos robots calculam-se a partir das sessões, para não contar
 o tempo em que o robot esteve a carregar.
 
 Nenhuma função abre, faz commit nem fecha a ligação: quem chama controla
-a transação (ver CLAUDE.md, regra das transações).
+a transação.
 """
 
 

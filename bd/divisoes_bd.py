@@ -8,7 +8,7 @@ Cada divisão é devolvida como um dicionário {"id", "nome", "area_m2"}:
 só tem 3 dados e nenhuma regra própria, por isso uma classe não traria vantagem.
 
 Nenhuma função abre, faz commit nem fecha a ligação: quem chama controla
-a transação (ver CLAUDE.md, regra das transações).
+a transação.
 """
 
 

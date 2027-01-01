@@ -13,7 +13,7 @@ SQL novo usado neste ficheiro (ver a explicação no início de cada função):
     julianday(data)      transforma uma data num número (de dias)
 
 Nenhuma função abre, faz commit nem fecha a ligação: quem chama controla
-a transação (ver CLAUDE.md, regra das transações).
+a transação.
 """
 
 

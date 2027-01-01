@@ -2,6 +2,8 @@
 
 > Documento da dupla (Anderson + Ivo). Leiam-no **juntos** antes de escrever qualquer código.
 > Todas as decisões de desenho estão **fechadas** (ver a Parte 5). Se quiserem mudar alguma, atualizem este ficheiro primeiro e escrevam o porquê.
+>
+> **Estado a 01/01/2027:** o programa está completo (ver a checklist da Parte 4). As fases da Parte 2 são o plano que fizemos a 10/12 e ficaram como registo; as decisões que mudaram pelo caminho estão explicadas na Parte 5.
 
 ---
 
@@ -211,11 +213,13 @@ TRABALHAR(robot, tarefa, hora_inicio):
       SE fracao == 1  → tarefa Concluída
       SENÃO           → tarefa Pendente, gravar alerta (bateria OU depósito,
                          conforme o que limitou)
-      Em AMBOS os casos → robot regressa à base, carrega e esvazia, fica Estacionado
+      Em AMBOS os casos → robot regressa à base. Se foi interrompido, carrega e
+                         esvazia; se concluiu, fica Estacionado com a bateria e o
+                         depósito que tem (decisão revista a 28/12, ver a Parte 5)
 ```
 
 - **Porque é que o `1` está no "menor de"?** Garante que nunca se faz mais de 100% da tarefa. Sem ele, na sessão 2 a fração seria 80/44 = 1,82 e o progresso chegaria aos 143%.
-- **A avaria não entra aqui:** é um evento à parte, um botão "Marcar avaria", que põe a tarefa em curso como `Falhada`.
+- **A avaria não entra aqui:** é um evento à parte, um botão "Marcar avaria", que põe a tarefa em curso como `Falhada`. A única exceção é a revisão preventiva (extra): no fim da sessão, se o robot passou as horas de manutenção, fica `Com Avaria` (ver a Parte 5).
 - **Arredondamentos:** façam as contas com todas as casas decimais e só arredondem para mostrar no ecrã.
 
 ---
@@ -255,7 +259,7 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 1. ✅ `config.py`: todas as constantes (modelos, tipos, estados, compatibilidades, custos por m², limiares).
 2. ✅ `bd/ligacao.py`: abrir a ligação, criar as 5 tabelas (`CREATE TABLE IF NOT EXISTS`) e inserir as divisões iniciais.
 3. ✅`modelos/robot.py` (Anderson) e `modelos/tarefa.py` (Ivo): as classes, com os atributos das tabelas e métodos simples (ex.: `id_formatado()`, `pode_fazer(tipo)`, `bateria_utilizavel()`, `falta()`).
-4. `bd/robots_bd.py` e `bd/tarefas_bd.py`: inserir, listar, obter por id, atualizar e remover (soft delete). Devolvem e recebem **objetos**. Todas recebem a `ligacao` como 1.º parâmetro e **não** fazem `commit`/`close`: a transação é controlada pela `logica/` (ver CLAUDE.md).
+4. `bd/robots_bd.py` e `bd/tarefas_bd.py`: inserir, listar, obter por id, atualizar e remover (soft delete). Devolvem e recebem **objetos**. Todas recebem a `ligacao` como 1.º parâmetro e **não** fazem `commit`/`close`: a transação é controlada pela `logica/` (ver a decisão "Transações" na Parte 5).
 5. `logica/robots.py` e `logica/tarefas.py`: adicionar e remover **com validações simples** (modelo válido, divisão válida, não remover um robot que está a limpar…).
 6. Um `testes.py` com `assert` que experimenta tudo isto **sem janelas**.
 
@@ -311,8 +315,8 @@ Cada fase tem: **o que fazer → o que aprendem → como sabem que está feita**
 3. **Ecrã de Relatórios:** escolher o mapa e as datas, e mostrar o resultado numa `Treeview`.
 4. ✅ Gerador de **dados de exemplo com histórico** (vários dias, vários robots, interrupções, avarias e alertas), para que a demo seja interessante (feito a 28/12: `logica/dados_exemplo.py`).
 5. **Extras, só se o resto estiver 100%:**
-   - ecrã para **adicionar divisões** (só adicionar; remover levanta problemas de integridade referencial, e fica para "trabalho futuro");
-   - prioridades nas tarefas (`Urgente`/`Normal`);
+   - ecrã para **adicionar divisões** (só adicionar; remover levanta problemas de integridade referencial). Não o fizemos: ficou como trabalho futuro;
+   - prioridades nas tarefas (`Urgente`/`Normal`). Não as fizemos: ficaram como trabalho futuro;
    - alertas em popup ✅ (feito a 28/12: avisos ao abrir o programa);
    - sugestão de manutenção preventiva por horas de trabalho ✅ (feito a 28/12, com revisão automática).
 
@@ -403,7 +407,7 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 **Entrega**
 
 - [x] Código comentado, organizado em funções
-- [ ] Relatório (template ISLA, Calibri 12, ≤ 30 pág., prints legendados)
+- [x] Relatório (template ISLA, Calibri 12, ≤ 30 pág., prints legendados)
 - [ ] Pitch de 5 min ensaiado
 - [ ] `.zip` submetido no Moodle (até 03/01 às 23h59, objetivo 02/01)
 
@@ -424,7 +428,7 @@ Ramos: **Ivo → `branch-ivo`**, **Anderson → `anderson`**. ✅ = já está fe
 | Avaria a meio da tarefa               | Robot `Com Avaria` e tarefa `Falhada`, **com a `data_fim` preenchida**. Grava-se sempre um alerta `Avaria`, com uma **descrição opcional** (ex.: "roda presa") (`marcar_avaria(id_robot, descricao=None)`) | Uma avaria é um problema real, ao contrário de falta de bateria, que é normal. A tarefa falhada também terminou, por isso a `data_fim` diz quando falhou, o que é útil nos relatórios. A descrição dá mais informação no mapa de alertas, mas é opcional para não obrigar a escrever nada. |
 | Como passa o tempo                    | Opção A: duração calculada (área × tipo × fração)                                                                                       | É simples e realista, dá durações coerentes nos relatórios e cumpre a valorização "Simulação de Consumo".                                                                                                      |
 | IDs                                   | Automáticos (`INTEGER PRIMARY KEY`), mostrados como `R001` / `T001`                                                                     | A BD garante que são únicos, e o formato é legível para o utilizador.                                                                                                                                          |
-| Divisões                              | Tabela `divisoes` com dados iniciais. Extra: ecrã para adicionar                                                                        | Os tamanhos são precisos para os cálculos, e numa tabela é possível adicionar mais e fazer `JOIN`.                                                                                                             |
+| Divisões                              | Tabela `divisoes` com 8 divisões iniciais, escolhidas por nós (o enunciado só diz que são "predefinidas"). Um ecrã para adicionar divisões ficou como trabalho futuro | Os tamanhos são precisos para os cálculos, e numa tabela é possível adicionar mais e fazer `JOIN`.                                                                                                             |
 | Transações                            | As funções da `bd/` recebem a `ligacao`, e a `logica/` faz um só `commit()` (ou `rollback()` em caso de erro)                           | Uma operação que mexe em várias tabelas (sessão + alerta + robot + tarefa) grava tudo ou nada. Se o programa falhar a meio, a BD não fica inconsistente.                                                       |
 | Remover robots e tarefas              | **Soft delete:** coluna `ativo`, e "remover" é marcar `ativo = 0`. Não se pode remover um robot `A Limpar` nem uma tarefa `Em Execução` | As chaves estrangeiras impedem apagar registos com histórico, e apagar o histórico mudaria os relatórios passados. Assim, o robot desaparece das listas e os relatórios continuam corretos.                    |
 | Tipos das colunas                     | `INTEGER` (ids), `REAL` (bateria, depósito, progresso, área), `TEXT` (nomes, estados, datas ISO)                                        | Ver `bd/ligacao.py`. As regras que nunca podem falhar ficam na BD (`NOT NULL`, `CHECK`, `FOREIGN KEY`), e as listas de valores válidos ficam no `config.py`.                                                   |

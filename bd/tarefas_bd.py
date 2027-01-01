@@ -5,7 +5,7 @@ Traduz entre linhas da tabela e objetos Tarefa. Só tem SQL: as validações
 (tipo válido, divisão existe, tarefa em execução...) ficam na camada 'logica'.
 
 Nenhuma função abre, faz commit nem fecha a ligação: quem chama controla
-a transação (ver CLAUDE.md, regra das transações).
+a transação.
 """
 
 from modelos.tarefa import Tarefa

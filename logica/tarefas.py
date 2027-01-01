@@ -444,8 +444,8 @@ def trabalhar(id_tarefa, hora_inicio=None):
         # 5. DECIDIR O FINAL (passo 7 do algoritmo)
         if fracao == 1:
             tarefa.mudar_estado("Concluída")
-            # Regra do CLAUDE.md: pôr 100 explicitamente, porque a soma dos
-            # floats pode dar 99.99999...
+            # Pôr 100 explicitamente, porque a soma dos floats pode dar
+            # 99.99999...
             tarefa.progresso = 100
             tarefa.data_fim = texto_fim
         else:

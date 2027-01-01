@@ -132,7 +132,7 @@ class EcraRobots:
         """
         Volta a ler os robots da BD (através da logica) e redesenha a tabela.
         É chamada ao abrir o ecrã e depois de cada ação, para nunca mostrar
-        dados velhos (regra do CLAUDE.md).
+        dados velhos.
         """
         # 1. Apagar as linhas antigas (senão, cada atualização repetia os robots)
         for linha in self.tabela.get_children():

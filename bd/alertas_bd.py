@@ -5,7 +5,7 @@ Um alerta regista um problema de um robot (bateria fraca, depósito cheio
 ou avaria) com a data/hora em que aconteceu. Serve para o mapa de alertas.
 
 Nenhuma função abre, faz commit nem fecha a ligação: quem chama controla
-a transação (ver CLAUDE.md, regra das transações).
+a transação.
 """
 
 

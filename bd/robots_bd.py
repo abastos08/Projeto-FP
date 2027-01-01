@@ -5,7 +5,7 @@ Traduz entre linhas da tabela e objetos Robot. Só tem SQL: as validações
 (modelo válido, robot ocupado...) ficam na camada 'logica'.
 
 Nenhuma função abre, faz commit nem fecha a ligação: quem chama controla
-a transação (ver CLAUDE.md, regra das transações).
+a transação.
 """
 
 from modelos.robot import Robot
